@@ -1,7 +1,7 @@
 import { computed, signal, useEffect, useState } from '../../vendor/preact.js';
 import { door } from '../data/friend-door.js';
 import { openBoard, soon } from '../data/board.js';
-import { catalog, days, saveSettings, settings, status } from '../data/store.js';
+import { catalog, conflicts, days, saveSettings, settings, status } from '../data/store.js';
 import { josa, newsDiff, newsId, readBoard, wantedNews } from '../lib/friend.js';
 import { W } from './friend-words.js';
 import { say, today, user } from './state.js';
@@ -10,47 +10,79 @@ import { say, today, user } from './state.js';
 // 이어진 번호는 내 설정에 둔다: friend = { code, until } 기다리는 중 / { code, on: 1 } 이어짐 / null
 // 여기서 무엇이 잘못돼도 운동 기록과 저장에는 닿지 않는다.
 export const link = computed(() => settings.value.friend ?? null);
-export const board = signal(undefined);    // undefined 여는 중, null 아직 없음, { error }, 게시판
 export const needLogin = signal(false);
-const me = signal(null), again = signal(0);
-let api = null;
+const received = signal(null), again = signal(0);
+let session = 0, api = null, leaving = null;
+
+// 다른 탭에서 계정이나 번호가 바뀌면 이전 요청의 결과를 쓰지 않는다.
+const scope = () => ({ session, uid: user.value?.uid, code: link.value?.code });
+const current = s => !!s?.uid && s.session === session && s.uid === user.value?.uid && s.code === link.value?.code && door.works();
+const fail = code => Object.assign(new Error(code), { code });
+const check = s => { if (!current(s)) throw fail('changed'); };
+export const board = computed(() => current(received.value?.scope) ? received.value.data : undefined);
+export const view = computed(() => link.value?.on && board.value?.members ? readBoard(board.value, user.value.uid, today.value) : null);
 
 const KEEP = `${W.prefix}:friend`;
-const recall = () => { try { const k = JSON.parse(localStorage.getItem(KEEP)); return k?.owner === user.value?.uid && k.code === link.value?.code ? k : null; } catch { return null; } };
-const remember = b => { try { if (b) localStorage.setItem(KEEP, JSON.stringify({ owner: user.value?.uid, code: link.value?.code, me: me.value, board: { ...b, live: false } })); else localStorage.removeItem(KEEP); } catch { /* 없어도 된다 */ } };
+function recall(s) {
+  try {
+    const k = JSON.parse(localStorage.getItem(KEEP));
+    if (k?.owner === s.uid && k.code === s.code && k.me === s.uid && k.board?.members?.includes(s.uid)) return { ...k.board, live: false };
+  } catch { /* 없어도 된다 */ }
+}
+function remember(s, b) {
+  try {
+    if (b) localStorage.setItem(KEEP, JSON.stringify({ owner: s.uid, code: s.code, me: s.uid, board: { ...b, live: false } }));
+    else localStorage.removeItem(KEEP);
+  } catch { /* 없어도 된다 */ }
+}
 
-export const view = computed(() => (link.value?.on && board.value?.members && me.value ? readBoard(board.value, me.value, today.value) : null));
-
-async function open() {
+async function open(s) {
+  check(s);
   const d = await door.open();
+  check(s);
+  if (d && d.uid !== s.uid) throw fail('changed');
   needLogin.value = !d;
-  if (!d) { api = null; board.value = undefined; return null; }   // 이 기기에서는 로그인부터 해야 한다
-  me.value = d.uid;
-  return (api = openBoard(d));
+  if (!d) { received.value = null; throw fail('login'); }
+  return openBoard(d);
 }
-export async function login() { await door.signIn(); const a = await open(); if (a) again.value++; return !!a; }
-export async function forget() { remember(null); board.value = undefined; me.value = null; api = null; needLogin.value = false; await door.out().catch(() => {}); }
+export async function login() {
+  const s = scope();
+  check(s); await door.signIn();
+  await open(s);
+  again.value++;
+}
+export async function forget() {
+  session++;
+  received.value = null; api = null; leaving = null; tried.clear(); needLogin.value = false;
+  if (door.works()) { remember(null); await door.out().catch(() => {}); }
+}
 
-function heard(code, b) {
+function heard(s, b) {
+  if (!current(s)) return;
   const l = link.value;
-  if (l?.code !== code) return;
-  if (b === null && l.on) { cut(); say('친구와 이어진 것이 끊겼어요'); return; }
-  if (b?.error && board.value?.members) return;                 // 잠깐 못 읽어도 보던 소식은 둔다
-  if (b?.members && !l.on) {
-    saveSettings({ friend: { code, on: 1 } });
-    api?.cancel(code).catch(() => {});                          // 번호는 한 번만 쓴다
-    say(`${josa(readBoard(b, me.value, today.value).name, '과', '와')} 이어졌어요`);
+  if (b === null && l.on) {
+    if (!current(leaving)) { cut(); say('친구와 이어진 것이 끊겼어요'); }
+    return;
   }
-  board.value = b;
-  if (b?.members) remember(b);
+  if (b?.members && !b.members.includes(s.uid)) return;
+  if (b?.error && board.value?.members) b = { ...board.value, live: false };
+  if (b?.members && !l.on) {
+    if (!b.live) return;
+    saveSettings({ friend: { code: s.code, on: 1 } });
+    api.cancel(s.code).catch(() => {});                          // 번호는 한 번만 쓴다
+    say(`${josa(readBoard(b, s.uid, today.value).name, '과', '와')} 이어졌어요`);
+  }
+  received.value = { scope: s, data: b };
+  if (b?.members) remember(s, b);
 }
-const cut = () => { saveSettings({ friend: null }); board.value = undefined; tried.clear(); remember(null); };
+const cut = () => { saveSettings({ friend: null }); received.value = null; tried.clear(); remember(null); };
 
 // 내 기록과 게시판을 견주어 모자란 소식을 올리고, 지운 기록의 소식은 내린다.
 const tried = new Map();
 export function sync(now = Date.now()) {
-  const b = board.value, st = status.value, uid = me.value;
-  if (!link.value?.on || !b?.live || !api || !st.ready || !st.online) return;
+  const b = board.value, st = status.value, uid = user.value?.uid;
+  if (current(leaving) || !link.value?.on || !b?.live || !api || !st.ready || !st.online) return;
+  if (!st.newsReady || st.unsynced || st.queued || st.pending || st.error || st.writeError || Object.keys(conflicts.value).length) return;
   const args = { have: b.news, uid, since: b.since, today: today.value };
   const want = wantedNews({ ...args, days: days.value, catalog: catalog.value, overItems: (day, date, posted) => W.overItems(day, date, posted, now) });
   const { put, del } = newsDiff({ ...args, want }), code = link.value.code;
@@ -60,49 +92,108 @@ export function sync(now = Date.now()) {
 }
 
 export async function cheer() {
-  if (!api) { say('인터넷이 연결되면 보낼 수 있어요'); return; }
-  try { await soon(api.put(link.value.code, { uid: me.value, kind: 'cheer', date: today.value })); say(`${W.cheerOut} 보냈어요`); }
-  catch (e) { say(e?.code === 'offline' ? '인터넷이 연결되면 보낼게요' : '보내지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); }
+  const s = scope();
+  if (!link.value?.on || current(leaving)) return;
+  try {
+    const a = await open(s);
+    check(s);
+    if (current(leaving)) return;
+    await soon(a.put(s.code, { uid: s.uid, kind: 'cheer', date: today.value }));
+    if (current(s)) say(`${W.cheerOut} 보냈어요`);
+  } catch (e) {
+    if (current(s)) say(e?.code === 'offline' ? '인터넷이 연결되면 보낼게요' : '보내지 못했어요. 잠시 뒤에 다시 눌러 주세요.');
+  }
+}
+
+// 기한이 지난 번호도 그 전에 친구가 수락했을 수 있다.
+function available(s) {
+  check(s);
+  if (link.value?.on || link.value?.until > Date.now()) throw fail('changed');
+}
+async function forNewLink(s) {
+  available(s);
+  const a = await open(s);
+  available(s);
+  if (s.code && await a.isLinked(s.code)) { if (current(s)) again.value++; throw fail('changed'); }
+  available(s);
+  return a;
 }
 export async function invite(name) {
-  const a = api ?? await open();
-  if (!a) throw Object.assign(new Error('login'), { code: 'login' });
+  const s = scope(), a = await forNewLink(s);
+  available(s);
   const { code, until } = await a.invite(name);
-  board.value = undefined;
+  available(s);
   saveSettings({ friend: { code, until } });
 }
-export function cancel() { const l = link.value; if (!l || l.on) return; api?.cancel(l.code).catch(() => {}); cut(); }
+export async function cancel(code = link.value?.code) {
+  const s = scope();
+  if (!s.code || s.code !== code || link.value.on) return;
+  const a = await open(s);
+  check(s);
+  if (link.value.on) return;
+  try { await a.cancel(s.code); }
+  catch (e) {
+    if (!current(s) || link.value.on) return;
+    if (e?.code !== 'permission-denied' || await a.hasInvite(s.code)) throw e;
+  }
+  if (!current(s) || link.value.on) return;
+  const linked = await a.isLinked(s.code);
+  if (!current(s) || link.value.on) return;
+  if (linked) again.value++;       // 수락이 취소보다 빨랐다. 서버 게시판을 다시 받는다.
+  else cut();
+}
 export async function peek(code) {
-  const a = api ?? await open();
-  if (!a) throw Object.assign(new Error('login'), { code: 'login' });
-  return a.peek(code);
+  const s = scope(), a = await open(s);
+  available(s);
+  const host = await a.peek(code);
+  available(s);
+  return { ...host, code, scope: s };
 }
 export async function accept(code, host, name) {
-  await api.accept(code, host, name, today.value);
-  board.value = undefined;
+  if (host.code !== code) throw fail('changed');
+  const s = host.scope, a = await forNewLink(s);
+  available(s);
+  await a.accept(code, host, name, today.value);
+  available(s);
   saveSettings({ friend: { code, on: 1 } });
 }
-export async function leave() {
-  const l = link.value;
-  if (!l?.on) return;
-  try { const a = api ?? await open(); if (a) await a.leave(l.code, Object.keys(board.value?.news ?? {})); }
-  catch (e) { if (e?.code !== 'permission-denied') { say('인터넷이 연결된 다음에 끊을 수 있어요'); return; } }
-  if (link.value?.code === l.code) cut();
-  say('연결을 끊었어요');
+export async function leave(code = link.value?.code) {
+  if (!link.value?.on || link.value.code !== code || current(leaving)) return;
+  const s = leaving = scope();
+  try {
+    const a = await open(s);
+    if (!current(s) || !link.value.on) return;
+    try { await a.leave(s.code); }
+    catch (e) {
+      if (!current(s)) return;
+      if (e?.code !== 'permission-denied' || await a.isLinked(s.code)) throw e;
+    }
+    if (current(s) && link.value.on) { cut(); say('연결을 끊었어요'); }
+  } finally { if (leaving === s) leaving = null; }
+}
+
+export function watchLink() {
+  const s = scope();
+  api = null; received.value = null; tried.clear();
+  if (!s.code || !current(s)) return;
+  const old = link.value.on && recall(s);
+  if (old) received.value = { scope: s, data: old };
+  let dead = false, stop = null;
+  open(s).then(a => {
+    if (dead || !current(s)) return;
+    api = a;
+    stop = a.watch(s.code, b => { if (!dead) heard(s, b); });
+  }).catch(e => {
+    if (!dead && current(s) && !board.value && e?.code !== 'login') received.value = { scope: s, data: { error: 'offline' } };
+  });
+  return () => { dead = true; stop?.(); };
 }
 
 // 화면에는 아무것도 그리지 않고, 이어져 있는 동안 게시판을 지켜본다.
 export function FriendLink() {
   const uid = user.value?.uid, code = link.value?.code, on = door.works() && !!uid && !!code, [beat, setBeat] = useState(0);
-  useEffect(() => {
-    if (!on) { if (uid) board.value = undefined; return; }
-    const old = recall();
-    if (old) { me.value = old.me; board.value ??= old.board; }
-    let dead = false, stop = null;
-    open().then(a => { if (!dead && a) stop = a.watch(code, b => { if (!dead) heard(code, b); }); }).catch(() => { if (!dead && !board.value) board.value = { error: 'offline' }; });
-    return () => { dead = true; stop?.(); };
-  }, [on, uid, code, again.value]);
+  useEffect(watchLink, [on, uid, code, again.value]);
   useEffect(() => { const t = setInterval(() => setBeat(n => n + 1), 60e3); return () => clearInterval(t); }, []);
-  useEffect(() => { if (on) sync(); }, [on, days.value, catalog.value, board.value, today.value, status.value, beat, W.beat?.value]);
+  useEffect(() => { if (on) sync(); }, [on, days.value, catalog.value, board.value, today.value, status.value, conflicts.value, beat, W.beat?.value]);
   return null;
 }

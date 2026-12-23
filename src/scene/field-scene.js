@@ -1,6 +1,6 @@
 import { T, V, shade } from './kit.js';
 import { LANE, PARTS, PLOT, SIZE, buildCrops, buildLand, buildSigns, lightFor, makeCloud, makeHurdle, makeWeather, seasonOf } from './field.js';
-import { edgeOf, isOff, spotsFor, standAt, VISIT, giveWay } from '../lib/spots.js';
+import { edgeOf, isOff, spotsFor, standAt, VISIT, visitingSpots, visitSpot } from '../lib/spots.js';
 import { blink, makeHead, makeRunner } from './gorani.js';
 
 // 고라니 밭 장면. 비스듬히 내려다보는 작은 모형이고, 누르면 그쪽으로 다가간다.
@@ -26,10 +26,11 @@ export async function mountField(canvas, first, { onTap = () => {}, onMoved = ()
   const TALL = 1.62, folk = new Map(), leaf = new T.PlaneGeometry(TALL, TALL);
   leaf.translate(0, TALL * 0.44, 0); // 그림 속 발이 땅에 닿는 높이
   let tint = '#ffffff';
+  const obstacle = () => hurdle && { x: 0.12, z: LANE, w: hurdle.w };
   function gather() {
     const want = info.friends ?? [];
     for (const [id, f] of folk) if (!want.includes(id)) { scene.remove(f.m, f.sh); f.m.material.map?.dispose(); f.m.material.dispose(); folk.delete(id); }
-    const spots = spotsFor(want, info.spots);
+    const home = spotsFor(want, info.spots), spots = info.guest ? visitingSpots(home, obstacle()) : home;
     want.forEach((id, i) => {
       let f = folk.get(id);
       if (!f) {
@@ -39,7 +40,7 @@ export async function mountField(canvas, first, { onTap = () => {}, onMoved = ()
         img.onload = () => { if (dead || folk.get(id) !== f) return; const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; f.m.material.map = map; f.m.material.needsUpdate = true; f.m.visible = true; f.hop = 1; if (reduced || still) { mill(0); draw(); } };
         img.src = `assets/stickers/rani-${id}.webp`;
       }
-      [f.x, f.z] = info.guest ? giveWay(spots[id], VISIT) : spots[id]; f.m.material.color.set(tint);   // 손님이 와 있는 동안만 옆으로 비켜 선다
+      [f.x, f.z] = spots[id]; f.m.material.color.set(tint);
     });
   }
   // 발밑에 이는 흙먼지와 튀는 땀방울
@@ -95,7 +96,8 @@ export async function mountField(canvas, first, { onTap = () => {}, onMoved = ()
       if (reduced) { say(f, 'back'); return; }
       const edge = edgeOf(x, z); f.run = { at: t, x, z, edge, side: x > z ? -1 : 1, lean: Math.sign((edge[0] - f.x) - (edge[1] - f.z)) || 1 }; return;
     }
-    [f.x, f.z] = standAt(x, z, hurdle && { x: 0.12, z: LANE, w: hurdle.w }, [...folk.values()].filter(o => o !== f).map(o => [o.x, o.z]));
+    const others = [...folk.values()].filter(o => o !== f).map(o => [o.x, o.z]);
+    [f.x, f.z] = info.guest ? visitSpot([x, z], obstacle(), others) : standAt(x, z, obstacle(), others);
     f.ox = reduced ? 0 : x - f.x; f.oz = reduced ? 0 : z - f.z; f.calm = 0; f.drop = reduced ? null : t; onMoved(f.id, [f.x, f.z]);
   }
 
@@ -105,10 +107,10 @@ export async function mountField(canvas, first, { onTap = () => {}, onMoved = ()
     for (const { c } of clouds) c.material.emissiveIntensity = night ? 0.02 : 0.28;
     if (landLook !== season) { if (land) scene.remove(land); land = buildLand(season); landLook = season; scene.add(land); }
     if (weatherLook !== season + night) { if (weather) scene.remove(weather.mesh); weather = makeWeather(season, night); weatherLook = season + night; if (weather) scene.add(weather.mesh); }
-    tint = { dawn: '#fff1e2', day: '#ffffff', dusk: '#ffe3cc', night: '#a9b6dc' }[l.name] ?? '#ffffff'; gather();
+    tint = { dawn: '#fff1e2', day: '#ffffff', dusk: '#ffe3cc', night: '#a9b6dc' }[l.name] ?? '#ffffff';
     signs.paint(info.sets);
     if (hurdle?.id !== info.hurdle) { if (hurdle) scene.remove(hurdle.group, hurdle.sh); hurdle = null; if (info.hurdle) { hurdle = { id: info.hurdle, ...makeHurdle(info.hurdle) }; hurdle.group.position.x = 0.12; hurdle.group.position.z = LANE; hurdle.sh = shade(hurdle.w * 2.6, 3.1, hurdle.lift ? 0.16 : 0.24); hurdle.sh.position.set(0.12, 0.012, LANE); scene.add(hurdle.group, hurdle.sh); } }
-    visit();
+    gather(); visit();
     const look = `${info.stage.name}${!!info.xmas}`;
     if (me?.look !== look) {
       if (me) scene.remove(me.g);

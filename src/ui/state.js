@@ -61,10 +61,26 @@ export function tickDay() {
 }
 
 // '끝내기'를 누른 시각. 그 뒤에 앱을 켜면 기록이 아니라 밭부터 보여 준다.
-const DONE = 'gorani-log:done';
-export function finishedAt() { try { const d = JSON.parse(localStorage.getItem(DONE)); return d?.who === user.value?.uid ? d.at : 0; } catch { return finishedHere; } }
-let finishedHere = 0;
-export function markFinished() { finishedHere = Date.now(); try { localStorage.setItem(DONE, JSON.stringify({ who: user.value?.uid, at: finishedHere })); } catch { /* 앱을 켜 둔 동안만 기억한다 */ } }
+const DONE = 'gorani-log:done', doneKey = who => `${DONE}:${who}`, finishedHere = new Map();
+export function finishedAt() {
+  const who = user.value?.uid;
+  if (!who) return 0;
+  let at = finishedHere.get(who) ?? 0;
+  // 예전 공용 칸은 내 기록일 때만 읽는다. 쓰기만 실패해도 이번에 누른 시각은 살린다.
+  for (const key of [doneKey(who), DONE]) {
+    try {
+      const d = JSON.parse(localStorage.getItem(key));
+      if (d?.who === who && Number.isFinite(d.at)) at = Math.max(at, d.at);
+    } catch { /* 읽을 수 없는 칸은 건너뛴다 */ }
+  }
+  return at;
+}
+export function markFinished() {
+  const who = user.value?.uid, at = Date.now();
+  if (!who) return;
+  finishedHere.set(who, at);
+  try { localStorage.setItem(doneKey(who), JSON.stringify({ who, at })); } catch { /* 앱을 켜 둔 동안만 기억한다 */ }
+}
 
 // ── 손맛 ────────────────────────────────────────
 let hapticSwitch;

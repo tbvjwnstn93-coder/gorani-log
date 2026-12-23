@@ -35,7 +35,28 @@ export function spotsFor(ids, moved = {}) {
 
 // 놀러 온 친구가 서는 자리. 가까이 있던 라니는 그동안만 비켜 선다. 옮겨 둔 자리(설정의 spots)는 바꾸지 않는다.
 export const VISIT = [1, 3.8];
-export function giveWay([x, z], [gx, gz], gap = 1.35) {
+const GAP = 1.35, distance = ([x, z], [a, b]) => Math.hypot(x - a, z - b);
+export function giveWay([x, z], [gx, gz], gap = GAP) {
   if (Math.hypot(x - gx, z - gz) >= gap) return [x, z];
   return [round(clamp(gx + (x >= gx ? gap : -gap), STAND)), z];   // 밭 앞 가장자리를 따라 옆으로
+}
+
+// 비켜 설 때와 손으로 옮길 때 모두 손님과 다른 라니의 자리를 피한다.
+export function visitSpot(spot, hurdle, others) {
+  const free = p => distance(p, VISIT) >= GAP && others.every(o => distance(p, o) >= 0.75)
+    && (!hurdle || Math.abs(p[0] - hurdle.x) >= hurdle.w + 0.35 || Math.abs(p[1] - hurdle.z) >= 1.2);
+  const next = standAt(...giveWay(spot, VISIT), hurdle, others);
+  if (free(next)) return next;
+  // 밀려서 다시 손님과 겹치면 처음 자리 다섯 곳 중 가장 가까운 빈자리로 간다.
+  return FIRST.map(p => giveWay(p, VISIT)).filter(free).sort((a, b) => distance(a, spot) - distance(b, spot))[0] ?? next;
+}
+
+export function visitingSpots(spots, hurdle) {
+  const out = { ...spots }, taken = Object.values(spots).filter(p => distance(p, VISIT) >= GAP);
+  for (const [id, p] of Object.entries(spots)) {
+    if (distance(p, VISIT) >= GAP) continue;
+    out[id] = visitSpot(p, hurdle, taken);
+    taken.push(out[id]);
+  }
+  return out;
 }

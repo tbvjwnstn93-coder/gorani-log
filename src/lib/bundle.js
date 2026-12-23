@@ -7,7 +7,10 @@ import { countsStrength, hasWorkout, isBlank } from './workout.js';
 export const BACKUP_SCHEMA = 'gorani-log.backup.v1';
 
 export function makeBackup({ days, catalog, settings, routines }, now = new Date()) {
-  return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings, routines };
+  // 초대 번호와 연결 상태는 백업을 공유할 때 따라가지 않는다.
+  const copy = { ...settings };
+  delete copy.friend;
+  return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings: copy, routines };
 }
 
 const isMap = x => x != null && typeof x === 'object' && !Array.isArray(x);

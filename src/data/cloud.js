@@ -75,6 +75,7 @@ export async function signOut() {
 
 export function disconnect() {
   session++;
+  if (status.value.newsReady) status.value = { ...status.value, newsReady: false };
   for (const stop of stops) stop();
   stops = [];
 }
@@ -135,7 +136,15 @@ export async function connect(user) {
 
 export function listen(fb, db, uid) {
   const backend = makeBackend(fb, db, uid), active = session;
-  const fail = e => { if (active === session) status.value = { ...status.value, ready: true, error: e?.code ?? String(e) }; };
+  // 종목이 늦게 오면 이미 올린 운동까지 없는 것으로 보인다. 이번 연결에서 확인한 세 자료로만 소식을 맞춘다.
+  const live = { days: false, catalog: false, settings: false };
+  const newsReady = () => live.days && live.catalog && live.settings;
+  status.value = { ...status.value, newsReady: false };
+  const fail = name => e => {
+    if (active !== session) return;
+    live[name] = false;
+    status.value = { ...status.value, ready: true, error: e?.code ?? String(e), newsReady: newsReady() };
+  };
   let first = true;
   stops.push(fb.onSnapshot(fb.collection(db, 'users', uid, 'days'), { includeMetadataChanges: true }, snap => {
     if (active !== session) return;
@@ -149,16 +158,22 @@ export function listen(fb, db, uid) {
         .map(c => ({ date: c.doc.id, day: c.type === 'removed' ? null : c.doc.data() }));
     if (changes.length || full) receiveDays(changes, { full, authoritative });
     first = !authoritative;
-    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null };
-  }, fail));
+    live.days = authoritative;
+    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null, newsReady: newsReady() };
+  }, fail('days')));
   for (const name of ['catalog', 'routines', 'settings']) {
-    // 캐시와 서버 값이 같아도 서버 확인 알림이 와야 뽑기를 열 수 있다.
-    const options = { includeMetadataChanges: name === 'settings' };
+    // 캐시와 값이 같아도 뽑기와 친구 소식에 필요한 서버 확인 알림을 받는다.
+    const options = { includeMetadataChanges: name === 'settings' || name === 'catalog' };
     stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), options, snap => {
-      if (active !== session || (!snap.exists() && snap.metadata.fromCache)) return;
-      const data = snap.data() ?? {};
-      receiveMeta(name, name === 'settings' ? data : data.items, { partial: snap.metadata.fromCache || (name === 'settings' && !!snap.metadata.hasPendingWrites) });
-    }, fail));
+      if (active !== session) return;
+      const { fromCache, hasPendingWrites } = snap.metadata;
+      live[name] = !fromCache && !hasPendingWrites;
+      if (snap.exists() || !fromCache) {
+        const data = snap.data() ?? {};
+        receiveMeta(name, name === 'settings' ? data : data.items, { partial: fromCache || (name === 'settings' && !!hasPendingWrites) });
+      }
+      if (status.value.newsReady !== newsReady()) status.value = { ...status.value, newsReady: newsReady() };
+    }, fail(name)));
   }
   attachBackend(backend);
   stops.push(() => attachBackend(null));

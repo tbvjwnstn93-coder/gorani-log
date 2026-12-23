@@ -7,7 +7,7 @@ import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
 import { HURDLES, NAMES, NAME_MAX, STAGES, goranis, isXmas } from '../lib/field.js';
 import { dayMuscles, dayStats, isDone, isTraining } from '../lib/workout.js';
-import { closeAll, closeSheet, demo, finishedAt, goDay, openSheet, say, tab, today } from './state.js';
+import { closeAll, closeSheet, demo, finishedAt, goDay, openSheet, say, tab, today, user } from './state.js';
 import { FRIENDS, friendsOf, rani, readGame } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
@@ -45,10 +45,10 @@ export function FieldTab() {
 // 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
 const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
 // 3D가 준비되기 전에는 지난번 밭의 사진을, 처음 여는 기기에서는 계절에 맞는 빈 밭 사진을 보여 준다.
-const PHOTO = 'field-photo', first = () => ({ url: `assets/field-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`, sky: 'day' });
+const photoKey = () => user.value?.uid && `field-photo:${user.value.uid}`;
+const first = () => ({ url: `assets/field-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`, sky: 'day' });
 const skyNow = () => skyOf(new Date().getHours());
 if (globalThis.document) {
-  kv.get(PHOTO).then(v => { if (v?.url) stage.photo ??= v; }).catch(() => {});
   // 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
   for (const f of ['vendor/three.js', ...['field-scene', 'field', 'gorani', 'kit'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
 }
@@ -65,10 +65,8 @@ function makeStage(info) {
 export function closeStage() {
   stage.api?.stop(); stage.canvas?.remove();
   Object.assign(stage, { canvas: null, api: null, making: null, photo: null, greeted: false });
-  kv.del(PHOTO);
-}
-function takePhoto() {
-  try { stage.photo = { url: stage.api.photo(), sky: skyNow() }; kv.set(PHOTO, stage.photo).catch(() => {}); } catch { /* 사진은 없어도 된다 */ }
+  const key = photoKey();
+  if (key) kv.del(key);
 }
 
 function Scene({ p }) {
@@ -82,7 +80,13 @@ function Scene({ p }) {
     stage.onTap = hit => setBubble(hit && { ...hit, ...lineFor(hit, latest.current.now, latest.current.p), key: Date.now() });
     if (!stage.canvas) { stage.canvas = document.createElement('canvas'); stage.canvas.setAttribute('role', 'img'); stage.canvas.setAttribute('aria-label', '고라니 밭. 고라니와 밭을 누르면 말을 걸어요'); }
     box.current.prepend(stage.canvas);
-    if (!stage.photo && !stage.api) kv.get(PHOTO).then(v => { if (v?.url && !gone && !stage.api) setPhoto(stage.photo = v); }).catch(() => {});
+    // 로그인 확인 뒤 본인의 사진만 쓴다. 예전 공용 사진은 주인을 알 수 없다.
+    const key = photoKey();
+    if (key && !stage.photo && !stage.api) kv.get(key).then(v => { if (v?.url && !gone && !stage.api && key === photoKey()) setPhoto(stage.photo = v); }).catch(() => {});
+    function takePhoto() {
+      if (!key || key !== photoKey() || !stage.api) return;
+      try { stage.photo = { url: stage.api.photo(), sky: skyNow() }; kv.set(key, stage.photo).catch(() => {}); } catch { /* 사진은 없어도 된다 */ }
+    }
     makeStage(info).then(api => {
       if (gone) return;
       api.update(latest.current.info); api.play(); setState('ready');

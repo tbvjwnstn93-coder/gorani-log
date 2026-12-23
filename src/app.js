@@ -63,7 +63,7 @@ function Toast() {
 
 // 이전 사용자의 입력창, 되돌리기, 타이머를 다음 세션에 남기지 않는다.
 function clearSessionUI() {
-  hush(); clearDraw(); stopRest(); parkRun(); closeAll(); closeStage(); goDay(today.value);
+  forget(); hush(); clearDraw(); stopRest(); parkRun(); closeAll(); closeStage(); goDay(today.value);
   tab.value = 'field';
   document.documentElement.classList.remove('resting');
 }
@@ -97,7 +97,7 @@ async function leave() {
     return;
   }
   if (!await cloud.signOut()) { say('저장하지 못한 기록이 있어요. 백업 후 다시 시도해 주세요.'); return; }
-  clearSessionUI(); forget();
+  clearSessionUI();
   user.value = null;
 }
 
