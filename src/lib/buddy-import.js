@@ -1,4 +1,5 @@
 import { classify } from './classify.js';
+import { isDateKey } from './dates.js';
 import { newKey } from './workout.js';
 
 // 전에 쓰던 '트레이닝 버디'의 전체 수치 백업 파일을 이 앱의 모양으로 바꾼다.
@@ -13,10 +14,13 @@ const BASIS = { display: 'stack', perSide: 'side', perDumbbell: 'db', assistance
 const TYPE = { cable: 'cable', smith: 'smith', barbell: 'barbell', dumbbell: 'dumbbell', bodyweight: 'body' };
 const KIND = { warmup: 'warmup', assisted: 'assist', partial: 'partial' };
 const squash = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+const isMap = x => x != null && typeof x === 'object' && !Array.isArray(x);
+const validExercise = e => isMap(e) && (e.sets == null || (Array.isArray(e.sets) && e.sets.every(isMap)));
 
 function toExercise(e, id) {
   const guess = classify(e.name), prime = e.targets?.find(t => t.role === 'primary')?.muscle;
   const type = TYPE[e.equipment] ?? guess.type;
+  if (type !== 'cardio') delete guess.mode;
   const basis = e.loadBasis === 'total' ? (type === 'barbell' ? 'bar' : 'plates') : BASIS[e.loadBasis] ?? guess.basis;
   const [m, s] = prime === '가슴' ? ['가슴', guess.m === '가슴' ? guess.s : '중간 가슴'] : PART[prime] ?? [guess.m, guess.s];
   return { id, name: e.name.trim(), ...guess, m, s, type, basis, unit: e.weightUnit ?? 'kg', step: type === 'dumbbell' ? 2 : 5, gyms: [] };
@@ -29,6 +33,11 @@ const toSet = (s, unit) => ({
 
 export function convertBuddy(json) {
   if (json?.format !== BUDDY_FORMAT || !Array.isArray(json.workouts)) throw new Error('트레이닝 버디 백업 파일이 아니에요.');
+  for (const w of json.workouts) {
+    if (!isDateKey(w?.date)) throw new Error('백업 파일에 잘못된 날짜가 있어요.');
+    const list = w.exercises ?? [];
+    if (!Array.isArray(list) || !list.every(validExercise)) throw new Error('백업 파일의 운동 기록을 읽을 수 없어요.');
+  }
   const catalog = {}, gyms = [], days = {};
   const gymId = name => {
     const label = name?.trim();

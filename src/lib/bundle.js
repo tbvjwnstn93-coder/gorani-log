@@ -1,4 +1,5 @@
 import { BUDDY_FORMAT, convertBuddy } from './buddy-import.js';
+import { isDateKey } from './dates.js';
 import { sameName } from './search.js';
 import { hasWorkout, isBlank } from './workout.js';
 
@@ -8,10 +9,18 @@ export function makeBackup({ days, catalog, settings, routines }, now = new Date
   return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings, routines };
 }
 
+const isMap = x => x != null && typeof x === 'object' && !Array.isArray(x);
+const validItem = it => typeof it?.k === 'string' && typeof it.ex === 'string' && Array.isArray(it.sets) && it.sets.every(isMap);
+
 // 이 앱의 백업 파일과 트레이닝 버디의 백업 파일을 모두 읽는다.
 export function readBundle(json) {
   if (json?.format === BUDDY_FORMAT) return { from: 'buddy', routines: {}, ...convertBuddy(json) };
-  if (json?.schema === BACKUP_SCHEMA && json.days && json.catalog) {
+  if (json?.schema === BACKUP_SCHEMA && isMap(json.days) && isMap(json.catalog)) {
+    // 한 날짜라도 잘못되면 서버가 일괄 저장을 거절한다. 완료한 세트가 없는 날도 검사한다.
+    for (const [date, day] of Object.entries(json.days)) {
+      if (!isDateKey(date) || day?.date !== date) throw new Error('백업 파일에 잘못된 날짜가 있어요.');
+      if (!Array.isArray(day.items) || !day.items.every(validItem)) throw new Error('백업 파일의 운동 기록을 읽을 수 없어요.');
+    }
     const dates = Object.keys(json.days).filter(d => hasWorkout(json.days[d])).sort();
     const sets = dates.reduce((n, d) => n + json.days[d].items.reduce((a, it) => a + it.sets.filter(s => s.ok).length, 0), 0);
     return {

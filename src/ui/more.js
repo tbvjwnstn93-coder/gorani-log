@@ -77,6 +77,7 @@ export function ImportSheet() {
   const [state, setState] = useState({ step: 'pick' }), [over, setOver] = useState(false), input = useRef(null);
   const read = async file => {
     if (!file) return;
+    setOver(false);
     setState({ step: 'busy' });
     await new Promise(r => setTimeout(r, 60)); // '읽는 중'을 먼저 그린다
     try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text())) }); }

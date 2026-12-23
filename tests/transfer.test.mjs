@@ -5,6 +5,7 @@ import { convertBuddy } from '../src/lib/buddy-import.js';
 import { makeBackup, readBundle, mergePlan } from '../src/lib/bundle.js';
 import { buildHistory, lastRecord } from '../src/lib/history.js';
 import { toKg } from '../src/lib/units.js';
+import { weeklySets } from '../src/lib/weekly.js';
 import { catalog, set, day } from './fixtures.mjs';
 
 test('카톡에 붙여 넣는 글', () => {
@@ -57,8 +58,31 @@ test('트레이닝 버디 기록 가져오기', () => {
   assert.deepEqual([by['어시스트 풀업'].m, by['어시스트 풀업'].s, by['어시스트 풀업'].basis], ['등', '광배', 'assist']);
   assert.deepEqual([by['행잉 레그레이즈'].m, by['행잉 레그레이즈'].basis, days['2026-12-08'].items[1].sets[0].w], ['복근', 'body', null]);
   assert.equal(lastRecord(buildHistory(days), d.items[0].ex, '2026-12-09').sets[0].w, 75, '다음에 할 때 지난 무게로 채워진다');
+  assert.equal(by['트레드밀 옆 케이블컬'].mode, undefined, '이름에 유산소 기구가 있어도 케이블 종목은 무게와 횟수로 적는다');
+  assert.equal(weeklySets(days, cat, d.date).main['이두'], 1);
+  assert.match(shareText(d, cat), /트레드밀 옆 케이블컬\n15kg 12회/);
   assert.equal(readBundle(buddy).from, 'buddy');
   assert.throws(() => convertBuddy({ format: 'x' }));
+});
+
+test('백업의 날짜나 세트 구조가 잘못되면 가져오기 전에 파일 전체를 거절한다', () => {
+  const date = '2026-12-01', valid = day(date, [['bench', [set(60, 10)]]]);
+  const read = (key, d) => readBundle(makeBackup({ days: { [date]: valid, [key]: d }, catalog }));
+  assert.throws(() => read('2026-02-30', day('2026-02-30', [])), /날짜/);
+  assert.throws(() => read('2026-12-02', valid), /날짜/);
+  for (const items of [null, {}, [{ ...valid.items[0], sets: {} }], [{ ...valid.items[0], sets: [null] }]]) {
+    assert.throws(() => read(date, { ...valid, items }), /기록/);
+  }
+  const plan = day(date, [['bench', [{ r: null, ok: 0 }]], ['run', [{ sec: null, km: null, ok: 0 }]]]);
+  assert.deepEqual(read(date, plan).days[date], plan, '아직 입력 중인 날짜도 보존한다');
+});
+
+test('트레이닝 버디의 날짜와 종목 목록을 변환 전에 확인한다', () => {
+  const read = w => readBundle({ ...buddy, workouts: [...buddy.workouts, w] });
+  assert.throws(() => read({ date: '2026-02-30', exercises: [] }), /날짜/);
+  assert.throws(() => read({ exercises: [] }), /날짜/);
+  assert.throws(() => read({ date: '2026-12-01', exercises: {} }), /기록/);
+  assert.throws(() => read({ date: '2026-12-01', exercises: [ex('테스트', {})] }), /기록/);
 });
 
 test('백업을 다시 읽으면 그대로다', () => {
