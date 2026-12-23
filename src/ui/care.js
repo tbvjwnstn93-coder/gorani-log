@@ -42,7 +42,7 @@ export function CareStrip() {
   return html`<section aria-label=${key === today.value ? '오늘 챙기기' : '어제 챙기기'}><${Checks} date=${key} /></section>`;
 }
 
-function Checks({ date: key }) {
+export function Checks({ date: key }) {
   const care = careAt(key), running = run.value?.date === key, paid = eligible(key);
   return html`<div class="care">${CARE.map(([id, label, icon]) => {
     const on = care[id], live = id === 'cardio' && running, part = live ? clock(elapsed.value) : partly[id](care);

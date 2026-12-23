@@ -2,7 +2,7 @@ import { signal, batch } from '../../vendor/preact.js';
 import { todayKey } from '../lib/dates.js';
 
 export const today = signal(todayKey());
-export const tab = signal('log');
+export const tab = signal('field');          // 첫 화면은 고라니 밭. 운동하던 중이면 app.js가 기록으로 바꾼다
 export const date = signal(todayKey());
 export const active = signal(null);        // 지금 적는 세트 { k: 종목 줄, i: 세트 번호 }
 export const pad = signal(null);           // 숫자판 { kind: 'w'|'r', k, i }
@@ -28,6 +28,8 @@ export function closeSheet(n = 1) {
   history.go(-count);
 }
 export const closeAll = () => closeSheet(sheets.value.length);
+// 창을 닫으며 다른 화면으로 갈 때 브라우저가 앞 화면의 스크롤 자리로 되돌리지 않게 한다.
+if (globalThis.history) history.scrollRestoration = 'manual';
 // 뒤로 가기(휴대폰 제스처, 브라우저 버튼)로도 창이 닫힌다.
 globalThis.addEventListener?.('popstate', e => {
   if (silent) { silent--; return; }
@@ -57,6 +59,12 @@ export function tickDay() {
   today.value = now;
   if (wasToday && !sheets.value.length) { date.value = now; active.value = null; }
 }
+
+// '끝내기'를 누른 시각. 그 뒤에 앱을 켜면 기록이 아니라 밭부터 보여 준다.
+const DONE = 'gorani-log:done';
+export function finishedAt() { try { const d = JSON.parse(localStorage.getItem(DONE)); return d?.who === user.value?.uid ? d.at : 0; } catch { return finishedHere; } }
+let finishedHere = 0;
+export function markFinished() { finishedHere = Date.now(); try { localStorage.setItem(DONE, JSON.stringify({ who: user.value?.uid, at: finishedHere })); } catch { /* 앱을 켜 둔 동안만 기억한다 */ } }
 
 // ── 손맛 ────────────────────────────────────────
 let hapticSwitch;

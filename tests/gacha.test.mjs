@@ -97,3 +97,13 @@ test('단백질만 적은 날도 남고, 백업과 가져오기에 뽑은 라니
   assert.equal(plan.days[SINCE].items.length, 1); assert.deepEqual(plan.days[SINCE].protein, ['egg'], '운동을 가져와도 그날 적은 단백질은 남는다');
   assert.deepEqual(plan.settings, { [k2]: [{ id: 'fox' }] }, '이미 있는 뽑기는 두 번 들어가지 않는다');
 });
+
+test('밭에는 가진 라니만 다섯 마리까지 나온다', async () => {
+  const { FRIENDS, friendsOf } = await import('../src/lib/gacha.js'), p = ids => ids.map(id => ({ id }));
+  const pulls = p(['chef', 'king', 'run', 'chef', 'ninja', 'wash', 'drink', 'fox']);
+  assert.deepEqual(friendsOf([], undefined), []);
+  assert.deepEqual(friendsOf(pulls, undefined), ['fox', 'king', 'ninja', 'drink', 'wash'], '고르기 전에는 별이 많은 라니부터');
+  assert.deepEqual(friendsOf(pulls, ['run', 'dragon', 'run', 'chef']), ['run', 'chef']);
+  assert.deepEqual(friendsOf(pulls, []), [], '모두 들여보낼 수 있다');
+  assert.equal(friendsOf(pulls, ['chef', 'king', 'run', 'ninja', 'wash', 'drink']).length, FRIENDS);
+});

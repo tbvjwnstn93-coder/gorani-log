@@ -122,3 +122,10 @@ export function finishSet(sets, i, { rir = null, at } = {}) {
   const next = sets.findIndex((n, j) => j > i && !isDone(n));
   return next >= 0 ? next : sets.findIndex(n => !isDone(n));
 }
+
+// 운동하던 중인지. 마지막으로 마친 세트에서 세 시간이 안 지났고, 그 뒤에 '끝내기'를 누르지 않았으면 하는 중이다.
+export function isTraining(day, now, finishedAt = 0) {
+  let last = 0;
+  for (const it of day?.items ?? []) for (const s of it.sets) if (isDone(s) && !isTimeSet(s) && s.at > last) last = s.at;
+  return last > finishedAt && last <= now && now - last < 3 * 3600e3;
+}

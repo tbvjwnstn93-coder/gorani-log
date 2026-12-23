@@ -7,8 +7,8 @@ import { timeText } from '../lib/share-text.js';
 import { basisShort, toneOf } from '../lib/muscles.js';
 import { kgHint, num, platesPerSide, platesText, stepWeight } from '../lib/units.js';
 import * as A from './actions.js';
-import { active, date, goDay, openSheet, pad, say, today, touch } from './state.js';
-import { markOver } from './friend-words.js';
+import { active, date, goDay, markFinished, openSheet, pad, say, today, touch } from './state.js';
+import { nudge } from './friend-words.js';
 import { Icon } from './icons.js';
 import { HoldButton, Sticker, cx } from './bits.js';
 import { CareStrip } from './care.js';
@@ -31,7 +31,7 @@ export function LogTab() {
         <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
       </div>`
     : html`<${EmptyDay} after=${items.length > 0} />`}
-    ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => { if (key === today.value) markOver(key); openSheet('summary'); }}>${key === today.value ? '오늘 운동 끝내기' : '이날 운동 정리하기'}</button>`}
+    ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => { if (key === today.value) markFinished(); nudge(); openSheet('summary'); }}>${key === today.value ? '오늘 운동 끝내기' : '이날 운동 정리하기'}</button>`}
   </div>`;
 }
 

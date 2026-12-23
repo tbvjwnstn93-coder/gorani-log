@@ -54,6 +54,14 @@ export const rani = id => RANI.find(r => r.id === id);
 const FIVES = RANI.filter(r => r.star === 5 && !r.season);
 export const pickupOf = (year, month) => RANI.find(r => r.season === month) ?? FIVES[(year * 12 + month) % FIVES.length];
 
+// 밭에 풀어놓은 라니. 직접 고르기 전에는 별이 많은 라니부터, 같으면 최근에 만난 라니부터 저절로 나온다.
+export const FRIENDS = 5;                     // 더 많으면 부위 팻말과 넘을 것에 가려진다
+export function friendsOf(pulls, chosen, most = FRIENDS) {
+  const have = [...new Set([...pulls].reverse().map(p => p.id))].filter(rani);
+  if (Array.isArray(chosen)) return [...new Set(chosen)].filter(id => have.includes(id)).slice(0, FRIENDS);
+  return have.sort((a, b) => rani(b).star - rani(a).star).slice(0, most);
+}
+
 export const owned = pulls => { const n = {}; for (const p of pulls) n[p.id] = (n[p.id] ?? 0) + 1; return n; };
 
 // 한 번 뽑는다. rnd는 0 이상 1 미만의 수를 돌려주는 함수.
