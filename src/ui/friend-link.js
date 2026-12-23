@@ -58,7 +58,7 @@ export async function forget() {
 }
 
 function heard(s, b) {
-  if (!current(s)) return;
+  if (!current(s) || !status.value.linkReady) return;
   const l = link.value;
   if (b === null && l.on) {
     if (!current(leaving)) { cut(); say('친구와 이어진 것이 끊겼어요'); }
@@ -121,6 +121,7 @@ async function forNewLink(s) {
 export async function invite(name) {
   const s = scope(), a = await forNewLink(s);
   available(s);
+  if (!status.value.linkReady) throw fail('offline');
   const { code, until } = await a.invite(name);
   available(s);
   saveSettings({ friend: { code, until } });
@@ -131,6 +132,7 @@ export async function cancel(code = link.value?.code) {
   const a = await open(s);
   check(s);
   if (link.value.on) return;
+  if (!status.value.linkReady) throw fail('offline');
   try { await a.cancel(s.code); }
   catch (e) {
     if (!current(s) || link.value.on) return;
@@ -153,6 +155,7 @@ export async function accept(code, host, name) {
   if (host.code !== code) throw fail('changed');
   const s = host.scope, a = await forNewLink(s);
   available(s);
+  if (!status.value.linkReady) throw fail('offline');
   await a.accept(code, host, name, today.value);
   available(s);
   saveSettings({ friend: { code, on: 1 } });
@@ -163,6 +166,7 @@ export async function leave(code = link.value?.code) {
   try {
     const a = await open(s);
     if (!current(s) || !link.value.on) return;
+    if (!status.value.linkReady) throw fail('offline');
     try { await a.leave(s.code); }
     catch (e) {
       if (!current(s)) return;
@@ -178,9 +182,11 @@ export function watchLink() {
   if (!s.code || !current(s)) return;
   const old = link.value.on && recall(s);
   if (old) received.value = { scope: s, data: old };
+  // 새 연결의 설정을 확인하기 전에는 저장해 둔 카드만 보여 준다.
+  if (!status.value.linkReady) return;
   let dead = false, stop = null;
   open(s).then(a => {
-    if (dead || !current(s)) return;
+    if (dead || !current(s) || !status.value.linkReady) return;
     api = a;
     stop = a.watch(s.code, b => { if (!dead) heard(s, b); });
   }).catch(e => {
@@ -192,7 +198,7 @@ export function watchLink() {
 // 화면에는 아무것도 그리지 않고, 이어져 있는 동안 게시판을 지켜본다.
 export function FriendLink() {
   const uid = user.value?.uid, code = link.value?.code, on = door.works() && !!uid && !!code, [beat, setBeat] = useState(0);
-  useEffect(watchLink, [on, uid, code, again.value]);
+  useEffect(watchLink, [on, uid, code, status.value.linkReady, again.value]);
   useEffect(() => { const t = setInterval(() => setBeat(n => n + 1), 60e3); return () => clearInterval(t); }, []);
   useEffect(() => { if (on) sync(); }, [on, days.value, catalog.value, board.value, today.value, status.value, conflicts.value, beat, W.beat?.value]);
   return null;

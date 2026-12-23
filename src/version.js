@@ -1,2 +1,2 @@
 // npm run release가 채운다.
-export const VERSION = '26.12.23-f2fab';
+export const VERSION = '26.12.23-5d0ba';
