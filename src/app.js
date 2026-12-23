@@ -51,7 +51,7 @@ function FirstRun() {
 
 function Toast() {
   const t = toast.value;
-  return html`<div class="toast-spot" aria-live="polite">${t && html`<div class="toast" key=${t.id}><span>${t.text}</span>${t.action && html`<button onClick=${() => { t.action(); hush(); }}>${t.label}</button>`}</div>`}</div>`;
+  return html`<div class="toast-spot" aria-live="polite">${t && html`<div class="toast" key=${t.id}><span>${t.text}</span>${t.action && html`<button onClick=${() => { hush(); t.action(); }}>${t.label}</button>`}</div>`}</div>`;
 }
 
 async function startDemo(empty = false) {

@@ -65,8 +65,8 @@ function EmptyDay() {
   const key = date.value, plans = recentPlans(key), saved = Object.values(routines.value);
   const when = Math.sign(key.localeCompare(today.value));
   const again = ({ day, parts }) => {
-    A.loadPlan(day.items, { gym: day.gym }); scrollTo(0, 0);
-    say(`${shortDate(day.date)} 운동을 그대로 가져왔어요`, { label: '다른 날로', action: () => { A.emptyDay(); openSheet('load', { m: parts[0] }); } });
+    const undo = A.loadPlan(day.items, { gym: day.gym }); scrollTo(0, 0);
+    if (undo) say(`${shortDate(day.date)} 운동을 그대로 가져왔어요`, { label: '다른 날로', action: () => { if (undo()) openSheet('load', { m: parts[0] }); } });
   };
   return html`<section class="empty">
     <${Sticker} name=${when < 0 ? 'rest' : when > 0 ? 'think' : 'hello'} size=${164} />

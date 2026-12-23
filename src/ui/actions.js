@@ -1,19 +1,34 @@
 import { batch } from '../../vendor/preact.js';
+import { sameDay } from '../data/day-writer.js';
 import { days, catalog, history, routines, settings, updateDay, saveExercises, saveRoutine } from '../data/store.js';
 import { lastRecord } from '../lib/history.js';
 import { changeWeight, finishSet, isDone, missing, newItem, newKey, planSet } from '../lib/workout.js';
-import { active, buzz, date, pad, say, today } from './state.js';
+import { active, buzz, date, pad, say, today, user } from './state.js';
 import { startRest, stopRest } from './timer.js';
 
 const edit = fn => updateDay(date.value, fn);
 const find = (d, k) => d.items.find(it => it.k === k);
 export const dayNow = () => days.value[date.value];
 
-// 지우기나 순서 바꾸기처럼 되돌릴 일이 있는 일은, 하기 전 모습을 남겨 둔다.
+// 다른 날짜나 계정, 그 뒤에 입력하거나 서버에서 받은 기록을 덮어쓰지 않는다.
+function restoreAction(before) {
+  const uid = user.value?.uid, key = date.value, after = dayNow() ?? null;
+  return () => {
+    if (uid !== user.value?.uid || key !== date.value || !sameDay(after, dayNow() ?? null)) {
+      say('기록이 바뀌어 되돌리지 않았어요');
+      return false;
+    }
+    active.value = null;
+    pad.value = null;
+    edit(d => Object.assign(d, before ?? { items: [], memo: '', gym: null }));
+    return true;
+  };
+}
+
 function undoable(text, fn) {
-  const key = date.value, before = structuredClone(days.value[key] ?? null);
+  const before = dayNow();
   edit(fn);
-  say(text, { label: '되돌리기', action: () => updateDay(key, d => { Object.assign(d, before ?? { items: [], memo: '' }); }) });
+  say(text, { label: '되돌리기', action: restoreAction(before) });
 }
 
 // 기본 종목은 처음 고를 때 내 종목으로 복사된다.
@@ -50,6 +65,7 @@ export function addExercises(list, { stay = false } = {}) {
 
 // 지난 운동이나 루틴 불러오기. 무게와 횟수는 그 종목을 가장 최근에 한 기록으로 채운다.
 export function loadPlan(list, { gym = null } = {}) {
+  const before = dayNow();
   let first = null, added = 0;
   edit(d => {
     if (!d.gym && gym) d.gym = gym;
@@ -65,14 +81,8 @@ export function loadPlan(list, { gym = null } = {}) {
     }
   });
   if (first) active.value = { k: first, i: 0 };
-  if (!added) say('이미 다 들어 있는 종목이에요');
-}
-
-// 방금 불러온 운동을 물린다. 마친 세트가 있으면 건드리지 않는다.
-export function emptyDay() {
-  if (dayNow()?.items.some(it => it.sets.some(isDone))) return;
-  active.value = null;
-  edit(d => { d.items = []; });
+  if (!added) { say('이미 다 들어 있는 종목이에요'); return; }
+  return restoreAction(before);
 }
 
 export function removeItem(k) {
