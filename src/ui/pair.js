@@ -3,8 +3,8 @@ import { conflicts, days, saveSettings, settings, status } from '../data/store.j
 import { GOAL_MAX, GOAL_MIN, PAIR_MAX, didPairWorkout, doneDays, goalOf } from '../lib/pair.js';
 import { board, canSync, link, setGoal, view } from './friend-link.js';
 import { W } from './friend-words.js';
-import { readGame, seasonClaims, ticketsOf } from '../lib/gacha.js';
-import { weekStart } from '../lib/dates.js';
+import { SINCE, isSeasonClaim, readGame, seasonClaims, ticketsOf } from '../lib/gacha.js';
+import { DAY_ROLLOVER_HOUR, shortDate, weekStart } from '../lib/dates.js';
 import { say, tab, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { cx } from './bits.js';
@@ -34,9 +34,12 @@ export function PairTickets() {
 
 export function PairWeek({ v }) {
   const { slots, goal, full } = v.week, left = goal - slots.length;
-  const paid = settings.value['pair_w_' + weekStart(today.value)] === 1;
+  const key = 'pair_w_' + weekStart(today.value);
+  let hint = full ? '목표를 채웠어요!' : `${left}번 더 하면 1장씩`;
+  if (today.value < SINCE) hint = `보상은 ${shortDate(SINCE)} 새벽 ${DAY_ROLLOVER_HOUR}시부터예요`;
+  else if (settings.value[key] === 1) hint = isSeasonClaim(key, settings.value) ? '이번 주 뽑기권 1장 받았어요' : '이번 주 보상은 이전 시즌에 받았어요';
   return html`<div class="friend-week">
-    <p><b>이번 주 둘이 합쳐 ${slots.length} / ${goal}번</b><small>${paid ? '이번 주 뽑기권 1장 받았어요' : full ? '목표를 채웠어요!' : `${left}번 더 하면 1장씩`}</small></p>
+    <p><b>이번 주 둘이 합쳐 ${slots.length} / ${goal}번</b><small>${hint}</small></p>
     <ol aria-hidden="true" style=${`--n:${Math.max(goal, slots.length)}`}>${Array.from({ length: Math.max(goal, slots.length) }, (_, i) => html`<li key=${i} class=${cx(slots[i] && 'on')}>${slots[i] && html`<img src=${`assets/friend/${slots[i] === 'me' ? W.picMe : W.pic}.webp`} alt="" />`}</li>`)}</ol>
   </div>`;
 }

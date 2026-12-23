@@ -87,12 +87,23 @@ export function ImportSheet() {
     try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text()), { demo: demo.value }) }); }
     catch (e) { setState({ step: 'pick', error: e instanceof SyntaxError ? '파일이 깨졌거나 JSON 파일이 아니에요.' : e.message }); }
   };
-  const currentPlan = () => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over });
-  const plan = currentPlan();
-  const run = () => { const plan = currentPlan(); applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
+  const currentPlan = () => mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value },
+    state.bundle, { overwrite: over, settingsReady: status.value.meta });
+  const run = () => {
+    const plan = currentPlan(); // 미리 보는 사이에 다른 기기의 뽑기가 도착할 수 있다.
+    if (plan.error) return;
+    applyMany(plan);
+    setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length });
+  };
   if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="graze" size=${150} /><p>파일을 읽는 중이에요</p></div><//>`;
   if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'field'; }}>고라니 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 고라니도 자랐어요.</p></div><//>`;
   if (state.step === 'check') {
+    const plan = currentPlan();
+    if (plan.error) return html`<${Sheet} title="기록 가져오기">
+      <p class="note-box bad" role="alert">${plan.error}</p>
+      ${over && html`<button class="btn" onClick=${() => setOver(false)}>덮어쓰기 끄기</button>`}
+      <button class="btn ghost" onClick=${() => setState({ step: 'pick' })}>다른 파일 고르기</button>
+    <//>`;
     const { report: r } = state.bundle, add = Object.keys(plan.days).length;
     const pulls = readGame({ ...saved.value, ...plan.settings }).pulls.length - readGame(saved.value).pulls.length;
     const hasChanges = add || Object.keys(plan.catalog).length || Object.keys(plan.routines).length || Object.keys(plan.settings).length;

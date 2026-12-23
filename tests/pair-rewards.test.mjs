@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { doneDays, newClaims, pairCount } from '../src/lib/pair.js';
 import { readBoard } from '../src/lib/friend.js';
+import { todayKey } from '../src/lib/dates.js';
 import { GIFT, readGame, ticketsOf } from '../src/lib/gacha.js';
 import { makeBackup, readBundle, mergePlan } from '../src/lib/bundle.js';
 import { cardWords } from '../src/ui/friend.js';
 import { fakeServer } from './rules-sim.mjs';
 import { door } from '../src/data/friend-door.js';
 import { forget, watchLink } from '../src/ui/friend-link.js';
-import { claimPairTickets } from '../src/ui/pair.js';
+import { PairWeek, claimPairTickets } from '../src/ui/pair.js';
 import { hush, today, toast, user } from '../src/ui/state.js';
 import { W } from '../src/ui/friend-words.js';
 import * as S from '../src/data/store.js';
@@ -82,6 +83,44 @@ test('운동 기록과 설정이 다 오고 미전송과 충돌이 없을 때만
   S.status.value = ready;
   S.conflicts.value = { [d(23)]: null };
   assert.equal(W.settled(), false);
+});
+
+const beforeStart = todayKey(new Date(2026, 11, 24, 3, 59)), start = todayKey(new Date(2026, 11, 24, 4));
+const opening = { 'pair_w_2026-12-20': 1 }, paidOpening = { ...opening, acornOpeningWeek: 1 };
+
+test('다른 기기에서 첫 주 보상이 먼저 와도 24일 새벽 4시부터 잔액에 넣는다', () => {
+  const game = readGame(paidOpening);
+  assert.equal(ticketsOf({}, game, undefined, beforeStart), GIFT);
+  assert.equal(ticketsOf({}, game, undefined, start), GIFT + 1);
+  assert.equal(ticketsOf({}, readGame(opening), undefined, start), GIFT);
+});
+
+test('친구가 운동해도 보상 시작 전에는 오늘 하면 받는다고 안내하지 않는다', t => {
+  const original = today.value;
+  t.after(() => { today.value = original; });
+  const visit = date => {
+    today.value = date;
+    const b = board({ [date + '_done_B']: { uid: 'B', date, kind: 'done', parts: ['등'] } });
+    return cardWords(readBoard(b, 'A', date)).sub;
+  };
+  assert.doesNotMatch(visit(beforeStart), /뽑기권/);
+  assert.match(visit(start), /뽑기권 1장/);
+});
+
+test('주간 소식은 이전 시즌에 받은 보상과 이번 시즌에 받은 보상을 구분한다', t => {
+  const original = today.value;
+  t.after(() => { S.resetStore(); today.value = original; });
+  const b = board(both([21, 22, 23, 24].map(d)));
+  const hint = (date, settings) => {
+    today.value = date;
+    S.restore({ settings, meta: true });
+    const { children } = PairWeek({ v: readBoard(b, 'A', date) }).props;
+    return children[0].props.children.find(child => child.type === 'small').props.children;
+  };
+  assert.match(hint(beforeStart, paidOpening), /새벽 4시/);
+  assert.match(hint(start, opening), /이전 시즌/);
+  assert.match(hint(start, paidOpening), /이번 주 뽑기권 1장 받았어요/);
+  assert.match(hint(d(27), { 'pair_w_2026-12-27': 1 }), /이번 주 뽑기권 1장 받았어요/);
 });
 
 test('같이 운동한 날에도 뽑기와 응원 소식을 함께 보여 준다', () => {

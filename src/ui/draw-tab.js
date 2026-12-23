@@ -2,7 +2,7 @@ import { computed, html, signal, useEffect } from '../../vendor/preact.js';
 import { days, saveSettings, settings, status } from '../data/store.js';
 import { CARDIO_KM, CARDIO_MIN, DAY_MAX, COST, EXCHANGE, GIFT, MAX_COPY, MEALS, PAY, RANI, RATE, SINCE, UNLOCK, WORK_SETS, drawTickets, owned, pickupOf, rani, readGame, ticketsOf } from '../lib/gacha.js';
 import { muscle, toneOf } from '../lib/muscles.js';
-import { longDate, monthOf } from '../lib/dates.js';
+import { DAY_ROLLOVER_HOUR, longDate, monthOf, shortDate } from '../lib/dates.js';
 import { buzz, closeSheet, hush, openSheet, say, toast, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
@@ -61,7 +61,7 @@ export function DrawTab() {
 
 export function RaniSheet({ id, peek }) {
   const r = rani(id), g = game(), n = owned(g.pulls)[id] ?? 0, first = g.pulls.find(p => p.id === id)?.at, lead = g.lead === id, m = muscle(r.part);
-  return html`<${Sheet} title=${r.name} foot=${n > 0 && html`<button class="btn primary wide" disabled=${lead} onClick=${() => { saveSettings({ acornLead: id }); closeSheet(); say(`${josa(r.name, '이', '가')} 첫 화면에서 맞아 줄 거예요`); }}>${lead ? '지금 첫 화면에 있어요' : '첫 화면에 세우기'}</button>`}>
+  return html`<${Sheet} title=${r.name} foot=${n > 0 && html`<button class="btn primary wide" disabled=${lead} onClick=${() => { saveSettings({ acornLead: id }); closeSheet(); say(`${josa(r.name, '이', '가')} 뽑기 화면에서 맞아 줄 거예요`); }}>${lead ? '지금 대표 라니예요' : '대표 라니로 고르기'}</button>`}>
     <div class="rani-card" data-star=${r.star}><${Sticker} name=${`rani-${id}`} size=${230} /><${Stars} n=${r.star} size=${28} /></div>
     <p class="says">${r.says}</p>
     ${n > 0 ? html`<dl class="facts"><div><dt>처음 만난 날</dt><dd>${first ? longDate(first) : '오늘'}</dd></div><div><dt>돌파</dt><dd class="break">${Array.from({ length: MAX_COPY - 1 }, (_, i) => html`<i class=${cx(n > i + 1 && 'on')}></i>`)} ${Math.min(MAX_COPY, n) - 1} / ${MAX_COPY - 1}</dd></div><div data-tone=${toneOf(r.part)}><dt>잘하는 부위</dt><dd><i class="dot"></i> ${r.part}, ${m.crop}</dd></div></dl>`
@@ -81,7 +81,7 @@ export function OddsSheet() {
       <li>처음엔 한 마리가 나와요. ${Number(SINCE.slice(5, 7))}월 ${Number(SINCE.slice(8))}일부터 운동한 날이 ${UNLOCK.slice(1).join('일, ')}일이 될 때마다 한 자리씩 늘어요.</li></ul>
     <h3 class="list-title">뽑기권 받는 법</h3>
     <dl class="facts"><div><dt>운동 (준비세트 제외 ${WORK_SETS}세트)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (${CARDIO_MIN}분 또는 ${CARDIO_KM}km)</dt><dd>${PAY.cardio}장</dd></div><div><dt>단백질 (20g쯤씩 ${MEALS}번)</dt><dd>${PAY.protein}장</dd></div><${PairRules} /></dl>
-    <p class="quiet">내 기록으로는 하루에 ${DAY_MAX}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요. 깜빡한 유산소와 단백질은 다음 날까지 적을 수 있어요.</p>
+    <p class="quiet">${shortDate(SINCE)} 새벽 ${DAY_ROLLOVER_HOUR}시부터 개인 보상과 친구 보상을 받아요. 내 기록으로는 하루에 ${DAY_MAX}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요. 깜빡한 유산소와 단백질은 다음 날까지 적을 수 있어요.</p>
     <p class="quiet">여러 기기에서 같은 뽑기권을 열면 한 번만 반영돼요. 날짜가 다르면 먼저 연 날의 결과가 남아요.</p>
   <//>`;
 }

@@ -42,7 +42,7 @@ export function readBundle(json, { demo = false } = {}) {
 
 // 지금 기록에 합친다. 이미 기록이 있는 날과 내가 고친 종목은 건드리지 않는다.
 // 이름이 같은 종목과 헬스장은 번호가 달라도 하나로 본다. 그래야 지난 무게가 이어진다. (덮어쓰기는 파일 그대로 되돌린다.)
-export function mergePlan(current, bundle, { overwrite = false } = {}) {
+export function mergePlan(current, bundle, { overwrite = false, settingsReady = true } = {}) {
   const inGyms = bundle.settings?.gyms ?? [], myGyms = current.settings.gyms ?? [], sameEx = {}, sameGym = {};
   if (!overwrite) {
     const mine = Object.values(current.catalog).filter(ex => !ex.off);
@@ -72,6 +72,13 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   for (const [k, v] of Object.entries(bundle.settings ?? {})) {
     if (k === 'gyms' || k === 'friend' || (!overwrite && (current.settings[k] !== undefined || used.has(ticketNumber(k))))) continue;
     settings[k] = v;
+  }
+  // 같은 번호의 뽑기는 내 것만 남고 교환만 들어오거나, 덮어쓴 뒤 기존 교환에 쓴 도토리가 모자랄 수 있다.
+  if (Object.keys(settings).some(k => k.startsWith('acorn_'))) {
+    if (!settingsReady) return { error: '지금 뽑기 기록을 불러오고 있어요. 잠시 기다려 주세요.' };
+    if (!validGameSettings({ ...current.settings, ...settings })) {
+      return { error: '지금 기록과 합치면 도토리 교환 내역이 맞지 않아요. 다른 백업 파일을 골라 주세요.' };
+    }
   }
   return { days, catalog, routines, settings, skipped, keptProtein };
 }

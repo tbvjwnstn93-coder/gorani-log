@@ -115,7 +115,9 @@ export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
   let n = GIFT - game.numbered;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
-  return Math.max(0, n + pairCount(game.pair, date => didPairWorkout(days[date]), today));
+  // 첫 주의 일요일은 시작일보다 앞선다. 다른 기기에서 먼저 받은 보상도 시작일에 연다.
+  if (today >= SINCE) n += pairCount(game.pair, date => didPairWorkout(days[date]), today);
+  return Math.max(0, n);
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.
 export const canCheck = (date, today) => date === today || date === addDays(today, -1);
@@ -200,6 +202,7 @@ export function readArchive(settings) {
 
 // 시작 주의 주간 보상은 새 운동일에 목표를 채운 경우만 새 잔액에 포함한다.
 const openingWeek = 'pair_w_' + weekStart(SINCE, 0);
+export const isSeasonClaim = (key, settings) => key.slice(7) >= SINCE || (key === openingWeek && settings.acornOpeningWeek === 1);
 export function seasonClaims(options) {
   const { today, settings, done, goal } = options;
   if (today < SINCE) return {};
@@ -252,8 +255,7 @@ export function readGame(settings) {
     if (p.id) pulls.push(p);
     pulls.push(...(after.get(i) ?? []));
   }
-  const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) =>
-    k.slice(7) >= SINCE || (k === openingWeek && settings.acornOpeningWeek === 1)));
+  const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) => isSeasonClaim(k, settings)));
   const lead = pulls.some(p => p.id === settings.acornLead) ? settings.acornLead : null;
   return { pulls, lead, numbered, exchanged, nuts, ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
 }
