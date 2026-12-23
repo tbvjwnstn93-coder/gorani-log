@@ -4,7 +4,7 @@ import { setText } from '../lib/share-text.js';
 import { makeBackup, mergePlan, readBundle } from '../lib/bundle.js';
 import { shortDate, longDate, todayKey } from '../lib/dates.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
-import { food, isPullKey } from '../lib/gacha.js';
+import { food, readGame } from '../lib/gacha.js';
 import { filterExercises, rankExercises } from '../lib/search.js';
 import { newKey } from '../lib/workout.js';
 import { closeAll, closeSheet, demo, openSheet, say, tab, user } from './state.js';
@@ -63,7 +63,7 @@ function Conflict({ date, remote }) {
 
 async function backup(records = days.value, label = todayKey()) {
   const data = makeBackup({ days: records, catalog: catalog.value, routines: routines.value, settings: saved.value });
-  const file = new File([JSON.stringify(data)], `gorani-log-${label}.json`, { type: 'application/json' });
+  const file = new File([JSON.stringify(data)], `gorani-log-${demo.value ? 'demo-' : ''}${label}.json`, { type: 'application/json' });
   try {
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
@@ -82,7 +82,7 @@ export function ImportSheet() {
     setOver(false);
     setState({ step: 'busy' });
     await new Promise(r => setTimeout(r, 60)); // '읽는 중'을 먼저 그린다
-    try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text())) }); }
+    try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text()), { demo: demo.value }) }); }
     catch (e) { setState({ step: 'pick', error: e instanceof SyntaxError ? '파일이 깨졌거나 JSON 파일이 아니에요.' : e.message }); }
   };
   const currentPlan = () => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over });
@@ -91,15 +91,18 @@ export function ImportSheet() {
   if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="graze" size=${150} /><p>파일을 읽는 중이에요</p></div><//>`;
   if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'field'; }}>고라니 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 고라니도 자랐어요.</p></div><//>`;
   if (state.step === 'check') {
-    const { report: r } = state.bundle, add = Object.keys(plan.days).length, pulls = Object.keys(plan.settings).filter(isPullKey).reduce((n, k) => n + (plan.settings[k]?.length ?? 0), 0);
-    return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!add && !pulls && !Object.keys(plan.catalog).length} onClick=${run}>${add || !pulls ? `${add}일 ` : ''}가져오기</button>`}>
-      <dl class="facts"><div><dt>파일</dt><dd>${state.bundle.from === 'buddy' ? '트레이닝 버디 백업' : '이 앱의 백업'}</dd></div><div><dt>기간</dt><dd>${r.from ? `${longDate(r.from)} ~ ${longDate(r.to)}` : '없음'}</dd></div><div><dt>운동한 날</dt><dd>${r.days}일</dd></div><div><dt>세트</dt><dd>${r.sets.toLocaleString()}세트</dd></div><div><dt>새 종목</dt><dd>${Object.keys(plan.catalog).length}개</dd></div>${pulls > 0 && html`<div><dt>뽑은 라니</dt><dd>${pulls}마리</dd></div>`}</dl>
+    const { report: r } = state.bundle, add = Object.keys(plan.days).length;
+    const pulls = readGame({ ...saved.value, ...plan.settings }).pulls.length - readGame(saved.value).pulls.length;
+    const hasChanges = add || Object.keys(plan.catalog).length || Object.keys(plan.routines).length || Object.keys(plan.settings).length;
+    return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!hasChanges} onClick=${run}>${add ? `${add}일 ` : ''}가져오기</button>`}>
+      <dl class="facts"><div><dt>파일</dt><dd>${state.bundle.from === 'buddy' ? '트레이닝 버디 백업' : state.bundle.demo ? '둘러보기용 백업' : '이 앱의 백업'}</dd></div><div><dt>기간</dt><dd>${r.from ? `${longDate(r.from)} ~ ${longDate(r.to)}` : '없음'}</dd></div><div><dt>운동한 날</dt><dd>${r.days}일</dd></div><div><dt>세트</dt><dd>${r.sets.toLocaleString()}세트</dd></div><div><dt>새 종목</dt><dd>${Object.keys(plan.catalog).length}개</dd></div>${pulls > 0 && html`<div><dt>뽑은 라니</dt><dd>${pulls}마리</dd></div>`}</dl>
       ${plan.skipped.length > 0 && html`<p class="note-box">이미 기록이 있는 날 ${plan.skipped.length}일은 건너뛰어요. (${plan.skipped.slice(0, 5).map(shortDate).join(', ')}${plan.skipped.length > 5 ? ' 등' : ''})</p>`}
-      ${(plan.skipped.length > 0 || over) && html`<${Toggle} label="있던 기록을 파일로 덮어쓰기" help="백업으로 되돌릴 때만 켜세요" checked=${over} onChange=${setOver} />`}
+      ${plan.keptProtein.length > 0 && html`<p class="note-box">${plan.keptProtein.length}일은 이미 적은 단백질을 그대로 두고 나머지 기록만 가져와요. (${plan.keptProtein.slice(0, 5).map(shortDate).join(', ')}${plan.keptProtein.length > 5 ? ' 등' : ''})</p>`}
+      ${(plan.skipped.length > 0 || plan.keptProtein.length > 0 || over) && html`<${Toggle} label="있던 기록을 파일로 덮어쓰기" help="백업으로 되돌릴 때만 켜세요" checked=${over} onChange=${setOver} />`}
       <button class="btn ghost" onClick=${() => setState({ step: 'pick' })}>다른 파일 고르기</button>
     <//>`;
   }
-  return html`<${Sheet} title="기록 가져오기" sub="트레이닝 버디나 이 앱에서 받은 백업 파일을 골라 주세요. 운동 기록만 가져와요.">
+  return html`<${Sheet} title="기록 가져오기" sub="트레이닝 버디에서는 운동 기록만, 이 앱의 백업에서는 단백질과 뽑기 기록, 설정도 가져와요.">
     <input ref=${input} type="file" accept=".json,application/json" class="hidden" aria-label="기록 파일" onChange=${e => read(e.currentTarget.files?.[0])} />
     ${state.error && html`<p class="note-box bad" role="alert">${state.error}</p>`}
     <button class="btn primary wide" onClick=${() => input.current?.click()}><${Icon} name="upload" /> 파일 고르기</button>
