@@ -96,13 +96,13 @@ test('같이 운동한 날에도 뽑기와 응원 소식을 함께 보여 준다
 
 test('동기화가 끝나면 한 번만 저장하고, 다시 시작하거나 연결을 끊어도 이미 받은 장수를 보존한다', async t => {
   const server = fakeServer(), code = 'ABCDEFGH', path = 'boards/' + code;
-  const { news, ...head } = board(both([21, 22, 23, 24].map(d)));
+  const { news, ...head } = board(both([27, 28, 29, 30].map(d)));
   server.store.set(path, head);
   for (const [key, note] of Object.entries(news)) server.store.set(path + '/news/' + key, note);
   t.mock.method(door, 'open', async () => server.as('A'));
   const original = today.value, writes = [];
-  today.value = d(24); user.value = { uid: 'A' };
-  const days = Object.fromEntries([21, 22, 23, 24].map(n => [d(n), day(d(n), [['row', [set(1, 1)]]])]));
+  today.value = d(30); user.value = { uid: 'A' };
+  const days = Object.fromEntries([27, 28, 29, 30].map(n => [d(n), day(d(n), [['row', [set(1, 1)]]])]));
   const start = { days, settings: { friend: { code, on: 1 } }, meta: true };
   S.restore(start);
   S.attachBackend({ saveMeta: async (name, patch) => writes.push([name, patch]) });
@@ -115,7 +115,7 @@ test('동기화가 끝나면 한 번만 저장하고, 다시 시작하거나 연
   S.status.value = { ...S.status.value, newsReady: true };
   claimPairTickets();
   await new Promise(resolve => setImmediate(resolve));
-  const paid = { 'pair_d_2026-12-21': 1, 'pair_d_2026-12-22': 1, 'pair_w_2026-12-20': 1 };
+  const paid = { 'pair_d_2026-12-27': 1, 'pair_d_2026-12-28': 1, 'pair_w_2026-12-27': 1 };
   assert.deepEqual(writes, [['settings', paid]]);
   assert.match(toast.value.text, /3장/);
   const balance = () => ticketsOf(S.days.value, readGame(S.settings.value), undefined, today.value);

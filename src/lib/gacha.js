@@ -1,6 +1,6 @@
-import { countsStrength, isDone, isTimeSet } from './workout.js';
-import { addDays, isDateKey, todayKey } from './dates.js';
-import { didPairWorkout, pairCount, validClaim } from './pair.js';
+import { counts, countsStrength, isDone, isTimeSet } from './workout.js';
+import { addDays, isDateKey, todayKey, weekStart } from './dates.js';
+import { didPairWorkout, newClaims, pairCount, pairWeek, validClaim } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
 // 무게나 세트 수로 더 주지 않는다. 많이 할수록 이득이면 무리하게 되기 때문이다. 하루에 받을 수 있는 장수가 정해져 있다.
@@ -9,10 +9,10 @@ export const DAY_MAX = 4;
 export const WORK_SETS = 5;                   // 준비세트를 제외한 완료 세트
 export const CARDIO_MIN = 10, CARDIO_KM = 1;  // 두 기준을 모두 채워도 한 장
 export const MEALS = 3;                       // 단백질은 하루 세 번. 한 번은 20g쯤
-export const SINCE = '2026-12-23';            // 뽑기가 생긴 날. 그 전 기록은 뽑기권이 되지 않는다
-export const RATE = { 5: 0.03, 4: 0.17 };     // 나머지는 별 셋
-export const SOFT = 10, HARD = 40;            // 10번 안에 별 넷 이상, 40번 안에 별 다섯
-export const GIFT = 10;                       // 시작 선물. 첫 10번 안에는 별 다섯이 하나 꼭 나온다
+export const SINCE = '2026-12-24';            // 운동일 기준 새벽 4시부터
+export const GIFT = 1, COST = 30;
+export const RATE = { one: 50, three: 25, 3: 20, 4: 4, 5: 1 }; // 일반 뽑기, %
+export const EXCHANGE = { 3: 80, 4: 16, 5: 4 }; // 라니가 나온 경우의 비율
 export const MAX_COPY = 4;                    // 처음 한 장 + 돌파 세 번
 
 // 단백질을 고르는 음식. 한 번에 20g쯤 되는 양으로 적었다.
@@ -56,27 +56,36 @@ const FIVES = RANI.filter(r => r.star === 5 && !r.season);
 export const pickupOf = (year, month) => RANI.find(r => r.season === month) ?? FIVES[(year * 12 + month) % FIVES.length];
 
 // 밭에 풀어놓은 라니. 직접 고르기 전에는 별이 많은 라니부터, 같으면 최근에 만난 라니부터 저절로 나온다.
-export const FRIENDS = 5;                     // 더 많으면 부위 팻말과 넘을 것에 가려진다
+export const UNLOCK = [0, 3, 7, 14, 30];
+export const FRIENDS = UNLOCK.length;                     // 더 많으면 부위 팻말과 넘을 것에 가려진다
+export function displayProgress(days, today = todayKey()) {
+  const count = Object.entries(days).filter(([date, day]) =>
+    eligibleDate(date, today) && day.items?.some(it => it.sets.some(counts))).length;
+  const slots = UNLOCK.filter(n => count >= n).length;
+  return { slots, count, left: slots === FRIENDS ? 0 : UNLOCK[slots] - count };
+}
 export function friendsOf(pulls, chosen, most = FRIENDS) {
   const have = [...new Set([...pulls].reverse().map(p => p.id))].filter(rani);
-  if (Array.isArray(chosen)) return [...new Set(chosen)].filter(id => have.includes(id)).slice(0, FRIENDS);
+  if (Array.isArray(chosen)) return [...new Set(chosen)].filter(id => have.includes(id)).slice(0, Math.min(most, FRIENDS));
   return have.sort((a, b) => rani(b).star - rani(a).star).slice(0, most);
 }
 
-export const owned = pulls => { const n = {}; for (const p of pulls) n[p.id] = (n[p.id] ?? 0) + 1; return n; };
+export const owned = pulls => { const n = {}; for (const p of pulls) if (p.id) n[p.id] = (n[p.id] ?? 0) + 1; return n; };
 
 // 한 번 뽑는다. rnd는 0 이상 1 미만의 수를 돌려주는 함수.
-export function pullOne(pulls, { rnd, pickup, pool = RANI }) {
-  const n = pulls.length, star = i => rani(pulls[i].id).star;
-  let since5 = 0, since4 = 0;
-  for (let i = n - 1; i >= 0 && star(i) < 5; i--) since5++;
-  for (let i = n - 1; i >= 0 && star(i) < 4; i--) since4++;
-  const first = n < GIFT && n === since5; // 첫 10번 안에 별 다섯이 아직 없다
-  let s = rnd() < RATE[5] || since5 + 1 >= HARD || (first && n === GIFT - 1) ? 5 : rnd() < RATE[4] / (1 - RATE[5]) || since4 + 1 >= SOFT ? 4 : 3;
+export function pullOne(pulls, { rnd, pickup, pool = RANI, exchange = false }) {
+  let s = 3;
+  if (exchange || pulls.length) {
+    const roll = rnd() * 100, rates = exchange ? EXCHANGE : RATE;
+    if (!exchange && roll < RATE.one) return { nuts: 1 };
+    if (!exchange && roll < RATE.one + RATE.three) return { nuts: 3 };
+    if (roll >= 100 - rates[5]) s = 5;
+    else if (roll >= 100 - rates[5] - rates[4]) s = 4;
+  }
   const have = owned(pulls), any = list => list[Math.floor(rnd() * list.length)];
   if (s < 5) return { id: any(pool.filter(r => r.star === s)).id };
   // 별 다섯: 절반은 이달의 픽업. 지난번에 픽업이 아니었으면 이번에는 꼭 픽업이다. 나머지는 아직 없는 라니부터 나온다.
-  const last = pulls.findLast(p => rani(p.id).star === 5), up = pickup && pool.some(r => r.id === pickup.id);
+  const last = pulls.findLast(p => rani(p.id)?.star === 5), up = pickup && pool.some(r => r.id === pickup.id);
   if (up && (last?.lost || rnd() < 0.5)) return { id: pickup.id };
   const rest = pool.filter(r => r.star === 5 && !r.season && r.id !== pickup?.id), fresh = rest.filter(r => !have[r.id]);
   return { id: any(fresh.length ? fresh : rest).id, ...(up && { lost: 1 }) };
@@ -86,8 +95,6 @@ export function pullMany(pulls, times, opt) {
   for (let i = 0; i < times; i++) got.push(pullOne([...pulls, ...got], opt));
   return got;
 }
-export const left5 = pulls => { let n = 0; for (let i = pulls.length - 1; i >= 0 && rani(pulls[i].id).star < 5; i--) n++; const pity = HARD - n; return pulls.length < GIFT && n === pulls.length ? Math.min(pity, GIFT - n) : pity; };
-
 // 종목 정보를 아직 못 받았어도 판정할 수 있게 마친 세트만 본다.
 export function careOf(day) {
   let sets = 0, sec = 0, meters = 0;
@@ -106,7 +113,7 @@ export const payOf = care => Object.entries(PAY).reduce((n, [k, v]) => n + (care
 export const eligibleDate = (date, today, since = SINCE) => date >= since && date <= today;
 export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
-  let n = GIFT + (game.gift ?? 0) - game.pulls.length;
+  let n = GIFT - game.numbered;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
   return Math.max(0, n + pairCount(game.pair, date => didPairWorkout(days[date]), today));
 }
@@ -118,7 +125,11 @@ export const canCheck = (date, today) => date === today || date === addDays(toda
 // 시드에는 계정과 번호만 쓰며 계정 식별자는 뽑기 기록에 저장하지 않는다.
 const PULL = 'pull_', NUMBERED = 'pull_v2_';
 const ticketPattern = /^pull_v2_(\d{9})_(\d{4}-\d{2}-\d{2})$/;
-export const ticketNumber = key => Number(ticketPattern.exec(key)?.[1] ?? 0);
+const seasonPattern = /^acorn_([tx])_(\d{9})_(\d{4}-\d{2}-\d{2})$/;
+export function ticketNumber(key) {
+  const m = seasonPattern.exec(key);
+  return m ? m[1] + m[2] : Number(ticketPattern.exec(key)?.[1] ?? 0);
+}
 export const pullKey = (time, salt) => `${PULL}${time.toString(36).padStart(9, '0')}${salt}`;
 export const isPullKey = k => k.startsWith(PULL);
 
@@ -134,13 +145,19 @@ function ticketRandom(uid, number) {
   };
 }
 
+// 뽑기권(t)과 도토리 교환(x)은 서로 다른 번호를 쓴다.
+// 같은 도토리로 두 기기에서 교환해도 한 번만 반영한다.
 export function drawTickets(game, times, uid, date) {
-  const pickup = pickupOf(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
+  const exchange = times === 'exchange', kind = exchange ? 'x' : 't';
   const got = [], patch = {};
-  for (let i = 1; i <= times; i++) {
-    const number = (game.numbered ?? 0) + i;
-    const result = { ...pullOne([...game.pulls, ...got], { rnd: ticketRandom(uid, number), pickup }), at: date };
-    patch[`${NUMBERED}${String(number).padStart(9, '0')}_${date}`] = [result];
+  if (game.damaged || (exchange && game.nuts < COST)) return { got, patch };
+  const pickup = pickupOf(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
+  for (let i = 1; i <= (exchange ? 1 : times); i++) {
+    const number = (exchange ? game.exchanged : game.numbered) + i;
+    const rnd = ticketRandom(uid, kind + number);
+    const result = { ...pullOne([...game.pulls, ...got], { rnd, pickup, exchange }), at: date };
+    if (exchange) result.after = game.numbered;
+    patch[`acorn_${kind}_${String(number).padStart(9, '0')}_${date}`] = [result];
     got.push(result);
   }
   return { got, patch };
@@ -153,7 +170,8 @@ export function validGameSettings(settings) {
   return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged
     && Object.entries(settings).every(([k, v]) => !k.startsWith('pair_') || validClaim(k, v));
 }
-export function readGame(settings) {
+// 예전 도감과 잔액은 복구용으로만 읽는다. 원본과 백업을 덮어쓰지 않는다.
+export function readArchive(settings) {
   const pulls = [], slots = new Map();
   let damaged = !validGift(settings);
   for (const k of Object.keys(settings).filter(isPullKey).sort()) {
@@ -178,4 +196,64 @@ export function readGame(settings) {
   const lead = settings.lead && pulls.some(p => p.id === settings.lead) ? settings.lead : null;
   return { pulls, lead, gift: damaged ? 0 : settings.gift ?? 0,
     ...(numbered && { numbered }), ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
+}
+
+// 시작 주의 주간 보상은 새 운동일에 목표를 채운 경우만 새 잔액에 포함한다.
+const openingWeek = 'pair_w_' + weekStart(SINCE, 0);
+export function seasonClaims(options) {
+  const { today, settings, done, goal } = options;
+  if (today < SINCE) return {};
+  const active = Object.fromEntries(Object.entries(settings).filter(([k]) => !k.startsWith('pair_d_') || k.slice(7) >= SINCE));
+  const recent = Object.fromEntries(Object.entries(done).filter(([d]) => d >= SINCE));
+  const patch = newClaims({ ...options, settings: active, done: recent });
+  // 이전 주차의 남은 표는 넘기지 않는다. 첫 주 목표 진행도는 그대로 이어간다.
+  if (!settings[openingWeek]) {
+    const week = Object.fromEntries(Object.entries(done).filter(([d]) => isDateKey(d) && d <= today)
+      .map(([d, v]) => [d, { ...v, me: v.me && (!options.didOn || options.didOn(d)) }]));
+    const before = Object.fromEntries(Object.entries(week).filter(([d]) => d < SINCE));
+    if (!pairWeek(before, goal, SINCE).full && pairWeek(week, goal, SINCE).full) {
+      patch[openingWeek] = 1;
+      patch.acornOpeningWeek = 1;
+    } else delete patch[openingWeek];
+  }
+  return patch;
+}
+
+export function readGame(settings) {
+  const archive = readArchive(settings), tickets = new Map(), swaps = new Map();
+  let damaged = !!archive.damaged;
+  for (const k of Object.keys(settings).filter(k => k.startsWith('acorn_')).sort()) {
+    const m = seasonPattern.exec(k), list = settings[k], p = list?.[0];
+    if (!m || !Number(m[2]) || !Array.isArray(list) || list.length !== 1 || !isDateKey(m[3]) || p?.at !== m[3]) {
+      damaged = true; continue;
+    }
+    const swap = m[1] === 'x', number = Number(m[2]), slots = swap ? swaps : tickets;
+    const reward = p.nuts === undefined ? validPull(p) && (!p.lost || rani(p.id).star === 5)
+      : !swap && [1, 3].includes(p.nuts) && p.id === undefined && p.lost === undefined;
+    if (!reward || (swap ? !Number.isSafeInteger(p.after) || p.after < 1 : p.after !== undefined || (number === 1 && rani(p.id)?.star !== 3))) {
+      damaged = true; continue;
+    }
+    if (!slots.has(number)) slots.set(number, p);
+  }
+  const pulls = [], after = new Map(), balances = new Map();
+  let numbered = 0, exchanged = 0, nuts = 0;
+  for (const [i, p] of tickets) {
+    if (++numbered !== i) damaged = true;
+    nuts += p.nuts ?? 0;
+    balances.set(i, nuts);
+  }
+  for (const [i, p] of swaps) {
+    if (++exchanged !== i || !(balances.get(p.after) >= i * COST)) { damaged = true; continue; }
+    if (!after.has(p.after)) after.set(p.after, []);
+    after.get(p.after).push(p);
+    nuts -= COST;
+  }
+  for (const [i, p] of tickets) {
+    if (p.id) pulls.push(p);
+    pulls.push(...(after.get(i) ?? []));
+  }
+  const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) =>
+    k.slice(7) >= SINCE || (k === openingWeek && settings.acornOpeningWeek === 1)));
+  const lead = pulls.some(p => p.id === settings.acornLead) ? settings.acornLead : null;
+  return { pulls, lead, numbered, exchanged, nuts, ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
 }

@@ -6,7 +6,7 @@ import { openBoard } from '../src/data/board.js';
 import { door } from '../src/data/friend-door.js';
 import { resetStore, restore, status } from '../src/data/store.js';
 import { addDays } from '../src/lib/dates.js';
-import { rani } from '../src/lib/gacha.js';
+import { SINCE, drawTickets, readGame, rani } from '../src/lib/gacha.js';
 import { board, brag, forget, leave, setGoal, watchLink } from '../src/ui/friend-link.js';
 import { clearDraw, game, pull, stage } from '../src/ui/draw-tab.js';
 import { hush, today, user } from '../src/ui/state.js';
@@ -92,9 +92,17 @@ for (const mode of ['계정 변경', '번호 변경', '날짜 변경', '연결 �
 test('소식 전송이 바로 실패해도 뽑은 라니와 결과 화면은 유지된다', async t => {
   const { a } = await setup(t);
   a.fb.setDoc = () => { throw new Error('offline'); };
-  pull(10);
-  assert.equal(game().pulls.length, 10);
-  assert.equal(stage.value.best, 5);
+  today.value = addDays(SINCE, 30);
+  const count = drawTickets(readGame({}), 60, 'A', today.value).got.findIndex(p => rani(p.id)?.star >= 4);
+  assert.ok(count > 0);
+  const days = Object.fromEntries(Array.from({ length: 30 }, (_, i) => {
+    const date = addDays(SINCE, i);
+    return [date, { date, items: [{ k: 'k', ex: 'row', sets: Array(5).fill({ ok: 1, w: 1, r: 1 }) }] }];
+  }));
+  restore({ days, settings: { friend: { code, on: 1 }, ...drawTickets(readGame({}), count, 'A', today.value).patch }, meta: true });
+  pull(1);
+  assert.equal(game().numbered, count + 1);
+  assert.ok(stage.value.best >= 4);
 });
 
 test('앞선 소식의 쓰기가 끝난 뒤에만 더 좋은 소식을 보낸다', async t => {

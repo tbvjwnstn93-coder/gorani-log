@@ -8,7 +8,7 @@ import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
 import { HURDLES, NAMES, NAME_MAX, STAGES, fieldProgress, goranis, isXmas } from '../lib/field.js';
 import { dayMuscles, dayStats, isDone, isTraining } from '../lib/workout.js';
 import { closeAll, closeSheet, demo, finishedAt, goDay, openSheet, say, tab, today, user } from './state.js';
-import { FRIENDS, friendsOf, rani, readGame } from '../lib/gacha.js';
+import { displayProgress, friendsOf, rani, readGame } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { FriendCard } from './friend.js';
@@ -23,7 +23,9 @@ export const fieldDays = computed(() => {
 });
 export const growth = computed(() => fieldDays.value === days.value ? progress.value : fieldProgress(fieldDays.value, records.value));
 
-const friends = computed(() => friendsOf(readGame(settings.value).pulls, settings.value.friends));
+const display = computed(() => displayProgress(days.value, today.value));
+const flatField = signal(false);
+const friends = computed(() => friendsOf(readGame(settings.value).pulls, settings.value.acornFriends, display.value.slots));
 const week = signal(0);            // 0은 이번 주, -1은 지난주
 const pickLine = list => list[Math.floor(Math.random() * list.length)];
 // 받침에 따라 달라지는 조사
@@ -53,7 +55,7 @@ export function FieldTab() {
 // 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
 const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
 // 3D가 준비되기 전에는 지난번 밭의 사진을, 처음 여는 기기에서는 계절에 맞는 빈 밭 사진을 보여 준다.
-const photoKey = () => user.value?.uid && `field-photo:${user.value.uid}`;
+const photoKey = () => user.value?.uid && `field-photo-acorn:${user.value.uid}`;
 const first = () => ({ url: `assets/field-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`, sky: 'day' });
 const skyNow = () => skyOf(new Date().getHours());
 if (globalThis.document) {
@@ -61,7 +63,7 @@ if (globalThis.document) {
   for (const f of ['vendor/three.js', ...['field-scene', 'field', 'gorani', 'kit'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
 }
 // 옮긴 자리를 기억한다. 밭에 나와 있지 않은 라니의 자리는 남기지 않는다.
-function moveRani(id, spot) { const old = settings.value.spots ?? {}; saveSettings({ spots: { ...Object.fromEntries(friends.value.filter(k => old[k]).map(k => [k, old[k]])), [id]: spot } }); }
+function moveRani(id, spot) { const old = settings.value.acornSpots ?? {}; saveSettings({ acornSpots: { ...Object.fromEntries(friends.value.filter(k => old[k]).map(k => [k, old[k]])), [id]: spot } }); }
 function makeStage(info) {
   if (stage.making) return stage.making;
   const canvas = stage.canvas, mine = stage.making = import('../scene/field-scene.js')
@@ -71,6 +73,7 @@ function makeStage(info) {
 }
 // 로그아웃하면 다음 사람에게 앞사람의 밭이 보이지 않게 치운다.
 export function closeStage() {
+  flatField.value = false;
   stage.api?.stop(); stage.canvas?.remove();
   Object.assign(stage, { canvas: null, api: null, making: null, photo: null, greeted: false });
   const key = photoKey();
@@ -81,7 +84,7 @@ function Scene({ p }) {
   const box = useRef(null);
   const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo ?? first());
   const now = weeklySets(fieldDays.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
-  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value, spots: settings.value.spots ?? {} };
+  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value, spots: settings.value.acornSpots ?? {} };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
     let gone = false, timer;
@@ -97,7 +100,7 @@ function Scene({ p }) {
     }
     makeStage(info).then(api => {
       if (gone) return;
-      api.update(latest.current.info); api.play(); setState('ready');
+      api.update(latest.current.info); api.play(); flatField.value = false; setState('ready');
       setTimeout(() => { if (!gone) setPhoto(null); }, 500);   // 3D가 다 떠오를 때까지 사진을 뒤에 깔아 둔다
       if (stage.greeted) return;
       stage.greeted = true;
@@ -106,7 +109,7 @@ function Scene({ p }) {
         setBubble(b => b ?? { ...api.head(), name: settings.value.gorani, text: greeting(latest.current.now, latest.current.p), key: Date.now() });
         timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600);
       }, 900);
-    }).catch(() => { if (!gone) setState('flat'); });
+    }).catch(() => { if (!gone) { flatField.value = true; setState('flat'); } });
     const hide = () => { if (document.hidden && stage.api) takePhoto(); };
     document.addEventListener('visibilitychange', hide);
     return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', hide); if (stage.api) { takePhoto(); stage.api.pause(); } stage.canvas?.remove(); };
@@ -115,7 +118,10 @@ function Scene({ p }) {
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.key]);
   const dark = photo && (skyNow() === 'night') - (photo.sky === 'night'); // 낮에 찍은 사진을 밤에, 밤에 찍은 사진을 낮에 보일 때 밝기를 맞춘다
   return html`<div class=${cx('scene', state)}><div class="scene-spot" ref=${box}></div>
-    ${state === 'flat' ? html`<${Sticker} name="graze" size=${240} alt="풀 뜯는 고라니" />` : photo && html`<img class=${cx('scene-photo', dark > 0 && 'dim', dark < 0 && 'lit')} src=${photo.url} alt="" />`}
+    ${state === 'flat' ? html`<${Sticker} name="graze" size=${240} alt="풀 뜯는 고라니" />
+      ${info.friends.length > 0 && html`<button class="field-ranis" aria-label="밭에 나온 라니 고르기" onClick=${() => openSheet('friends')}>
+        ${info.friends.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${70} alt=${rani(id).name} />`)}
+      </button>`}` : photo && html`<img class=${cx('scene-photo', dark > 0 && 'dim', dark < 0 && 'lit')} src=${photo.url} alt="" />`}
     ${bubble && html`<div class=${cx('bubble', bubble.loud && 'loud')} key=${bubble.key} style=${`--x:${bubble.x}cqw;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
 }
@@ -178,13 +184,13 @@ function goraniLines(now, p) {
 function Friends() {
   const list = friends.value, any = readGame(settings.value).pulls.length > 0;
   return html`<button class="friends" onClick=${() => { if (any) openSheet('friends'); else { tab.value = 'draw'; scrollTo(0, 0); } }}>
-    <span><b>${any ? '밭에 나온 라니' : '밭에 풀어놓을 라니'}</b><small>${any ? `${list.length} / ${FRIENDS}마리, 밭에서 끌어 옮겨 보세요` : '뽑으면 여기서 같이 놀아요'}</small></span>
+    <span><b>${any ? '밭에 나온 라니' : '밭에 풀어놓을 라니'}</b><small>${any ? `${list.length} / ${display.value.slots}마리, ${flatField.value ? '사진으로 보는 중이에요' : '밭에서 끌어 옮겨 보세요'}` : '첫 뽑기로 한 마리를 불러 보세요'}</small></span>
     ${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${40} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
 }
 export function FriendsSheet() {
   const list = friends.value, pulls = readGame(settings.value).pulls, have = friendsOf(pulls, undefined, Infinity);
-  const flip = id => { if (list.includes(id)) saveSettings({ friends: list.filter(x => x !== id) }); else if (list.length < FRIENDS) saveSettings({ friends: [...list, id] }); else say(`${FRIENDS}마리까지예요. 한 마리를 먼저 들여보내 주세요.`); };
-  return html`<${Sheet} title="밭에 풀어놓기" sub=${`${FRIENDS}마리까지. 밭에서 끌면 자리를 옮길 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${closeAll}>밭 보러 가기</button>`}>
+  const flip = id => { if (list.includes(id)) saveSettings({ acornFriends: list.filter(x => x !== id) }); else if (list.length < display.value.slots) saveSettings({ acornFriends: [...list, id] }); else say(`${display.value.slots}마리까지예요. 한 마리를 먼저 들여보내 주세요.`); };
+  return html`<${Sheet} title="밭에 풀어놓기" sub=${`${display.value.slots}마리까지. ${flatField.value ? '3D가 켜지면 자리를 옮길 수 있어요.' : '밭에서 끌면 자리를 옮길 수 있어요.'} ${display.value.left ? `운동 ${display.value.left}일 더 하면 한 자리 늘어요.` : '다섯 자리가 다 열렸어요.'}`} foot=${html`<button class="btn primary wide" onClick=${closeAll}>밭 보러 가기</button>`}>
     <div class="album book pick"><ul>${have.map(id => { const r = rani(id), on = list.includes(id); return html`<li key=${id} data-star=${r.star} class="shelf"><button class=${cx(on && 'on')} aria-pressed=${on} onClick=${() => flip(id)}><${Sticker} name=${`rani-${id}`} size=${88} /><b>${r.name}</b>${on && html`<i class="copy"><${Icon} name="check" size=${13} /></i>`}</button></li>`; })}</ul></div>
   <//>`;
 }

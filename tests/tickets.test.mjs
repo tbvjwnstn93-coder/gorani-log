@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { careOf, drawTickets, GIFT, HARD, payOf, pickupOf, pullKey, rani, readGame, SINCE, SOFT, ticketsOf, validGameSettings } from '../src/lib/gacha.js';
+import { careOf, drawTickets, GIFT, payOf, pickupOf, pullKey, rani, readGame, SINCE, ticketsOf, validGameSettings } from '../src/lib/gacha.js';
 import { addDays, todayKey } from '../src/lib/dates.js';
 import { makeBackup, readBundle, mergePlan } from '../src/lib/bundle.js';
 import * as S from '../src/data/store.js';
@@ -34,36 +34,40 @@ test('거리만 적은 뒤 시간도 입력하면 보상 한 장을 유지한다
 
 test('이미 입력한 내일 운동은 새벽 4시가 지나야 지급한다', () => {
   enter({}, { [next]: { ...walk(cardio(2, 600)), date: next } });
-  today.value = todayKey(new Date(2026, 11, 24, 3, 59));
+  today.value = todayKey(new Date(2026, 11, 25, 3, 59));
   assert.equal(tickets(), GIFT);
-  today.value = todayKey(new Date(2026, 11, 24, 4, 0));
+  today.value = todayKey(new Date(2026, 11, 25, 4, 0));
   assert.equal(tickets(), GIFT + 1);
 });
 
 function offline(steps, at = date, previous = {}) {
-  enter(previous); today.value = at;
+  let settings = previous;
+  for (const n of steps) settings = { ...settings, ...drawTickets(readGame(settings), n, uid, at).patch };
+  return settings;
+}
+function offlineUI(steps) {
+  enter();
   for (const n of steps) { pull(n); assert.equal(stage.value.got.length, n); clearDraw(); }
   return structuredClone(S.saved.value);
 }
 test('동일한 시작권을 두 기기에서 열어도 한 번만 집계하고 다음 보상이 바로 쌓인다', () => {
-  const a = offline([10]), b = offline([10]), c = offline(Array(10).fill(1));
+  const a = offlineUI([1]), b = offlineUI([1]), c = offline([1]);
   assert.deepEqual(a, b); assert.deepEqual(a, c);
   assert.equal(JSON.stringify(a).includes(uid), false);
   enter({ ...a, ...b });
   assert.equal(game().pulls.length, GIFT); assert.equal(tickets(), 0);
-  assert.ok(game().pulls.some(p => rani(p.id).star === 5));
+  assert.equal(rani(game().pulls[0].id).star, 3);
   S.updateDay(date, d => { d.items = walk(cardio(null, 600)).items; });
   assert.equal(tickets(), 1);
-  pull(1); assert.equal(game().pulls.length, 11); assert.equal(tickets(), 0);
+  pull(1); assert.equal(game().numbered, 2); assert.equal(tickets(), 0);
 });
 
 test('같은 번호를 다른 날 열어도 순서와 무관하게 먼저 연 기록으로 합치고 나머지를 보존한다', () => {
   const a = offline([1, 1, 1, 1, 1]), b = offline([10], '2027-01-03');
   const first = readGame({ ...a, ...b }), reverse = readGame({ ...b, ...a });
   assert.deepEqual(first, reverse);
-  assert.equal(first.pulls.length, 10);
-  assert.deepEqual(first.pulls.map(p => p.at), [...Array(5).fill(date), ...Array(5).fill('2027-01-03')]);
-  assert.ok(first.pulls.some(p => rani(p.id).star === 5));
+  assert.equal(first.numbered, 10);
+  assert.deepEqual(first, readGame(offline([5], '2027-01-03', a)));
   const s = { settings: { ...b, ...a }, days: {}, catalog: {}, routines: {} };
   const file = readBundle(JSON.parse(JSON.stringify(makeBackup(s))));
   const plan = mergePlan({ ...s, settings: {} }, file);
@@ -71,27 +75,24 @@ test('같은 번호를 다른 날 열어도 순서와 무관하게 먼저 연 �
   assert.equal(ticketsOf({}, first), 0);
 });
 
-test('옛 기록 3회 뒤 두 기기의 5회가 겹치면 2장이 남고 첫 별 다섯을 보장한다', () => {
+test('옛 기록은 남아 있고 새 뽑기권은 두 기기에서 겹쳐도 한 번만 쓴다', () => {
   const legacy = { [pullKey(1, 'aa')]: Array(3).fill({ id: 'chef' }) };
-  const a = offline([1, 1, 1, 1, 1], date, legacy), b = offline([1, 1, 1, 1, 1], next, legacy);
+  const a = offline([1], date, legacy), b = offline([1], next, legacy);
   enter({ ...b, ...a });
-  assert.equal(tickets(), 2);
-  assert.deepEqual(game().pulls.slice(0, 3), Object.values(legacy)[0]);
-  pull(1); clearDraw(); pull(1); assert.equal(tickets(), 0);
-  assert.ok(game().pulls.some(p => rani(p.id).star === 5));
+  assert.equal(tickets(), 0);
+  assert.equal(game().pulls.length, 1);
+  assert.deepEqual(S.saved.value[Object.keys(legacy)[0]], Object.values(legacy)[0]);
 });
 
-test('계정마다 추첨 순서가 다르고 연속 보장과 이달의 라니 규칙은 유지된다', () => {
+test('계정마다 추첨 순서가 다르고 첫 별 셋과 이달의 라니 규칙은 유지된다', () => {
   const outcomes = new Set();
   for (let i = 0; i < 40; i++) {
     const { got } = drawTickets(readGame({}), 120, 'fixture' + i, date);
-    outcomes.add(got.slice(0, GIFT).map(p => p.id).join());
-    let a = 0, b = 0, lost = false;
-    assert.ok(got.slice(0, GIFT).some(p => rani(p.id).star === 5));
+    outcomes.add(got.slice(0, 20).map(p => p.id ?? p.nuts).join());
+    let lost = false;
+    assert.equal(rani(got[0].id).star, 3);
     for (const p of got) {
-      const star = rani(p.id).star;
-      a = star >= 4 ? 0 : a + 1; b = star === 5 ? 0 : b + 1;
-      assert.ok(a < SOFT && b < HARD);
+      const star = rani(p.id)?.star;
       if (star === 5) {
         if (lost) assert.equal(p.id, pickupOf(2026, 12).id);
         lost = !!p.lost;
@@ -119,10 +120,10 @@ test('계정 전환 때 뽑기 결과와 화면 잠금을 함께 푼다', t => {
   const old = globalThis.document;
   globalThis.document = { documentElement: { classList: { remove: v => classes.delete(v) } } };
   t.after(() => { globalThis.document = old; });
-  enter(); pull(10); assert.equal(stage.value.got.length, 10);
+  enter(); pull(1); assert.equal(stage.value.got.length, 1);
   clearDraw(); enter({}, {}, 'another');
   assert.equal(stage.value, null); assert.equal(classes.size, 0);
-  assert.deepEqual(game().pulls, []); assert.equal(tickets(), 10);
+  assert.deepEqual(game().pulls, []); assert.equal(tickets(), 1);
 });
 
 test('월이 달라도 같은 번호의 백업은 한 번만 합치고 도감에 없는 대표 라니를 내세우지 않는다', () => {
@@ -133,7 +134,7 @@ test('월이 달라도 같은 번호의 백업은 한 번만 합치고 도감에
   const merged = { ...a, ...b };
   const missing = ['fox', 'king', 'dragon', 'sleigh', 'space', 'fight', 'guard'].find(id => !readGame(merged).pulls.some(p => p.id === id));
   assert.ok(missing);
-  assert.equal(readGame({ ...merged, lead: missing }).lead, null);
+  assert.equal(readGame({ ...merged, acornLead: missing }).lead, null);
   const kept = readGame(merged).pulls[0].id;
-  assert.equal(readGame({ ...merged, lead: kept }).lead, kept);
+  assert.equal(readGame({ ...merged, acornLead: kept }).lead, kept);
 });

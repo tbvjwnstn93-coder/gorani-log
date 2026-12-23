@@ -1,7 +1,6 @@
 import { DEFAULTS } from '../lib/defaults.js';
 import { addDays, dowIndex, todayKey } from '../lib/dates.js';
 import { kv } from './kv.js';
-import { pullKey, pullMany, ticketsOf } from '../lib/gacha.js';
 import { applyMany, attachBackend, attachCache, resetStore, restore, status } from './store.js';
 
 // 로그인 없이 둘러보기. 지어낸 기록으로 채우고, 이 기기 안에만 저장한다.
@@ -23,7 +22,7 @@ export function sampleDays(until, weeks = 10) {
   return out;
 }
 
-// 한 주쯤 뽑기를 해 온 사람처럼 채운다. 늘 같은 순서로 나오게 정해진 씨앗을 쓴다.
+// 최근 한 주의 단백질과 유산소 예시.
 const EAT = { 1: ['chicken', 'egg', 'shake'], 2: ['chicken', 'meat', 'shake'], 4: ['egg', 'tuna', 'meat'], 5: ['chicken', 'fish'], 6: ['egg', 'meat', 'shake'] };
 const WALK = { 2: ['걷기', 35], 6: ['달리기', 22] };
 function sampleCare(all, until) {
@@ -35,12 +34,6 @@ function sampleCare(all, until) {
     if (WALK[n]) day.items.push({ k: `${date}w`, ex: `d_${WALK[n][0]}`, sets: [{ sec: WALK[n][1] * 60, km: null, ok: 1, at }] });
   }
 }
-function sampleGame(all, until) {
-  let s = 11; const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x80000000; };
-  const LEFT = 50, at = addDays(until, -6), pulls = pullMany([], 3, { rnd, pickup: null }).map(p => ({ ...p, at }));   // 둘러보는 사람이 마음껏 뽑아 보게 넉넉히 둔다
-  return { [pullKey(Date.parse(`${at}T12:00:00Z`), '00')]: pulls, gift: LEFT - ticketsOf(all, { gift: 1000, pulls }) + 1000 };
-}
-
 const SAMPLE = 3; // 지어낸 기록의 모양을 바꾸면 올린다. 옛 둘러보기 기록은 버리고 새로 채운다
 export async function startDemo({ empty = false } = {}) {
   resetStore();
@@ -53,7 +46,7 @@ export async function startDemo({ empty = false } = {}) {
     const names = new Set([...Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`), ...Object.values(WALK).map(x => `d_${x[0]}`)]);
     const all = sampleDays(todayKey()), catalog = Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }]));
     sampleCare(all, todayKey());
-    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }], ...sampleGame(all, todayKey()) } });
+    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }] } });
   }
   status.value = { ...status.value, ready: true, meta: true };
 }

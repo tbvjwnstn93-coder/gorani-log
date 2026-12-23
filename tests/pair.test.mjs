@@ -35,7 +35,7 @@ test('늦게 도착한 소식이 있어도 한 주 두 장을 넘지 않고, 내
 });
 
 test('함께 받은 뽑기권이 남은 장수에 더해지고 뽑기 기록은 멀쩡하다', () => {
-  const day = date => ({ date, items: [{ k: 'a', ex: 'x', sets: [{ w: 1, r: 1, ok: 1 }] }] }), settings = { 'pair_d_2026-12-24': 1, 'pair_w_2026-12-20': 1 };
+  const day = date => ({ date, items: [{ k: 'a', ex: 'x', sets: [{ w: 1, r: 1, ok: 1 }] }] }), settings = { acornOpeningWeek: 1, 'pair_d_2026-12-24': 1, 'pair_w_2026-12-20': 1 };
   const game = readGame(settings); assert.equal(game.damaged, undefined);
   assert.equal(ticketsOf({ [d(24)]: day(d(24)) }, game, undefined, d(25)), GIFT + 2); assert.equal(ticketsOf({}, game, undefined, d(25)), GIFT + 1);
   assert.equal(readGame({}).pair, undefined);

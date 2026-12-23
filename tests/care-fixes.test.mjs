@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { days, resetStore, saved, status, updateDay } from '../src/data/store.js';
 import { addDays } from '../src/lib/dates.js';
 import { DEFAULTS } from '../src/lib/defaults.js';
-import { GIFT, SINCE, pullKey } from '../src/lib/gacha.js';
+import { GIFT, SINCE, drawTickets, readGame } from '../src/lib/gacha.js';
 import { CardioSheet, ProteinSheet, finishRun, parkRun, resumeRun, run, startRun } from '../src/ui/care.js';
 import { tickets } from '../src/ui/draw-tab.js';
 import { hush, toast, today, user } from '../src/ui/state.js';
@@ -94,7 +94,7 @@ test('지급 시작일 전의 단백질은 기록하되 지급 예정이나 수�
 });
 
 test('이미 쓴 뽑기권 때문에 잔액이 늘지 않으면 다시 받았다고 알리지 않는다', () => {
-  saved.value = { [pullKey(1, 'aa')]: Array.from({ length: GIFT + 1 }, () => ({ id: 'chef', at: SINCE })) };
+  saved.value = drawTickets(readGame({}), GIFT + 1, 'test', SINCE).patch;
   assert.equal(tickets(), 0);
   thirdMeal(SINCE);
   assert.equal(tickets(), 0);

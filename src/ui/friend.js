@@ -6,7 +6,7 @@ import { W } from './friend-words.js';
 import { GoalRow, PairWeek } from './pair.js';
 import { PAIR_MAX, didPairWorkout } from '../lib/pair.js';
 import { days, settings } from '../data/store.js';
-import { rani } from '../lib/gacha.js';
+import { SINCE, rani } from '../lib/gacha.js';
 import { openSheet, say, today } from './state.js';
 import { Icon } from './icons.js';
 import { Field, Sheet, SureButton, cx } from './bits.js';
@@ -20,8 +20,8 @@ export function cardWords(v) {
   if (v.theirs) {
     const extra = also + (r ? ` ${'★'.repeat(r.star)} ${josa(r.name, '을', '를')} 뽑았어요.` : '');
     const date = today.value, week = weekStart(date);
-    const has = d => settings.value['pair_d_' + d] === 1 && didPairWorkout(days.value[d]);
-    if (v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${has(date) && v.week.both.length <= PAIR_MAX ? ' 뽑기권도 1장!' : ''}${extra}` };
+    const has = d => d >= SINCE && settings.value['pair_d_' + d] === 1 && didPairWorkout(days.value[d]);
+    if (v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${has(date) && v.week.both.filter(d => d >= SINCE).length <= PAIR_MAX ? ' 뽑기권도 1장!' : ''}${extra}` };
     const paid = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => d <= date && has(d)).length;
     const hint = paid < PAIR_MAX && !has(date) ? '나도 오늘 하면 뽑기권 1장 더' : W.visitIn();
     return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: hint + extra };

@@ -1,9 +1,9 @@
 import { html, useEffect } from '../../vendor/preact.js';
 import { conflicts, days, saveSettings, settings, status } from '../data/store.js';
-import { GOAL_MAX, GOAL_MIN, PAIR_MAX, didPairWorkout, doneDays, goalOf, newClaims } from '../lib/pair.js';
+import { GOAL_MAX, GOAL_MIN, PAIR_MAX, didPairWorkout, doneDays, goalOf } from '../lib/pair.js';
 import { board, canSync, link, setGoal, view } from './friend-link.js';
 import { W } from './friend-words.js';
-import { readGame, ticketsOf } from '../lib/gacha.js';
+import { readGame, seasonClaims, ticketsOf } from '../lib/gacha.js';
 import { weekStart } from '../lib/dates.js';
 import { say, tab, today, user } from './state.js';
 import { Icon } from './icons.js';
@@ -16,7 +16,7 @@ export const goDraw = () => { tab.value = 'draw'; scrollTo(0, 0); };
 export function claimPairTickets() {
   const b = board.value, v = view.value, date = today.value;
   if (!v || !canSync()) return;
-  const patch = newClaims({
+  const patch = seasonClaims({
     done: doneDays(b, user.value.uid, date), goal: goalOf(b), today: date,
     settings: settings.value, didOn: d => didPairWorkout(days.value[d]),
   });

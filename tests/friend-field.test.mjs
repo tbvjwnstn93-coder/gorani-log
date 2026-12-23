@@ -99,5 +99,5 @@ test('밭 사진은 둘러보기와 계정별로 나누어 정리한다', t => {
   for (const uid of ['one', 'demo', 'two']) { user.value = { uid }; closeStage(); }
   user.value = null;
   closeStage();
-  assert.deepEqual(removed, ['field-photo:one', 'field-photo:demo', 'field-photo:two']);
+  assert.deepEqual(removed, ['field-photo-acorn:one', 'field-photo-acorn:demo', 'field-photo-acorn:two']);
 });
