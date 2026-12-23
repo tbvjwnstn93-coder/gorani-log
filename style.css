@@ -85,7 +85,7 @@ button:disabled { opacity: .4; cursor: default; }
 .splash.inner { min-height: 62dvh; font-size: 22px; }
 .net { display: flex; gap: 8px; align-items: center; background: var(--carrot-soft); color: var(--carrot-ink); border-radius: 14px; padding: 10px 13px; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
 .net.bad, .note-box.bad { background: var(--red-soft); color: #8d1d0b; }
-.note-box { background: var(--mist); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--ink2); } .note-box summary { font-weight: 800; cursor: pointer; min-height: 24px; } .how { display: grid; gap: 7px; margin-top: 10px; padding-left: 20px; list-style: decimal; }
+.note-box { background: var(--mist); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--ink2); } .note-box summary { font-weight: 800; cursor: pointer; padding: 11px 0; margin: -11px 0; } .how { display: grid; gap: 7px; margin-top: 10px; padding-left: 20px; list-style: decimal; }
 .login { min-height: 100dvh; max-width: 440px; margin: 0 auto; display: grid; align-content: center; justify-items: center; text-align: center; gap: 8px; padding: 28px 24px; }
 .login h1 { font: 400 52px/1.05 var(--sign); } .login > p { color: var(--ink2); }
 .ways { width: 100%; display: grid; gap: 10px; margin: 16px 0 2px; } .ways .note-box { text-align: left; background: var(--card); } .ways .note-box.bad { background: var(--red-soft); }
@@ -110,7 +110,7 @@ button:disabled { opacity: .4; cursor: default; }
 .ex-tip, .ex-memo { font-size: 14px; background: var(--mist); border-radius: 11px; padding: 7px 10px; margin: 8px 14px 0; color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; } .day-card .ex-memo, .past .ex-memo { margin: 8px 0 0; }
 .ex-tip { display: flex; gap: 6px; } .ex-tip .i { margin-top: 3px; }
 .tray { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 10px 7px; margin-top: 12px; padding: 13px 12px 14px; background: radial-gradient(circle 2px, #b98b66 90%, #0000) 14px 9px / 97px 61px, radial-gradient(circle 1.5px, #3f2717 90%, #0000) 61px 38px / 83px 53px, radial-gradient(circle 1.5px, #a67a57 90%, #0000) 40px 21px / 71px 47px, repeating-linear-gradient(#5e3e29, #7d563b 8px, #6b4730 13px, #5e3e29 17px); border-radius: 0 0 22px 22px; }
-.ex.on .tray { border-radius: 0; }
+.ex.on .tray { border-radius: 0; } .ex .tray { position: relative; z-index: 1; }
 .tray li { display: grid; min-width: 0; }
 .piece { position: relative; isolation: isolate; display: grid; align-content: center; justify-items: center; min-height: 74px; padding: 8px 3px 9px; line-height: 1.22; border-radius: 15px; transition: transform .12s; }
 .piece::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #fff8ef; }
@@ -131,7 +131,7 @@ button:disabled { opacity: .4; cursor: default; }
 @keyframes grow { 0% { transform: translateY(16px) scale(.8, .5); } 55% { transform: translateY(-3px) scale(1.04, 1.1); } 100% { transform: none; } }
 @keyframes yelp { 0% { transform: scale(.2) rotate(-20deg); } 45% { transform: scale(1.5) rotate(14deg); } 65% { transform: scale(1.2) rotate(2deg); } 100% { transform: rotate(8deg); } }
 .piece:has(.kind) { padding-top: 11px; } .tray[style*='--n:5'] .load { font-size: 17.5px; } .tray[style*='--n:5'] .load small { font-size: 10px; }
-.next-up { font-weight: 800; font-size: 15px; color: #fff; background: var(--soil-deep); padding: 14px 16px; width: 100%; text-align: left; margin-top: -22px; padding-top: 34px; border-radius: 0 0 22px 22px; position: relative; z-index: -1; }
+.next-up { font-weight: 800; font-size: 15px; color: #fff; background: var(--soil-deep); padding: 14px 16px; width: 100%; text-align: left; margin-top: -22px; padding-top: 34px; border-radius: 0 0 22px 22px; }
 
 .panel { background: var(--c-soft); border-radius: 0 0 22px 22px; padding: 10px 14px 14px; animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
