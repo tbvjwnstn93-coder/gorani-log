@@ -6,7 +6,7 @@ import { guessBrand } from '../src/lib/brands.js';
 import { platesPerSide, platesText, kgHint, num } from '../src/lib/units.js';
 import { dayStats, spanMinutes, newItem, planSet, dayMuscles, missing, changeWeight, finishSet } from '../src/lib/workout.js';
 import { buildHistory, lastRecord, judge, target, bests, e1rm } from '../src/lib/history.js';
-import { allRecords, recordCount } from '../src/lib/records.js';
+import { allRecords, recordCount, recordSummary } from '../src/lib/records.js';
 import { weeklySets, lastTrained, goalProgress } from '../src/lib/weekly.js';
 import { filterExercises, facets, rankExercises, initials, matches } from '../src/lib/search.js';
 import { fieldProgress, unlockedAt, goranis, HURDLES, STAGES } from '../src/lib/field.js';
@@ -158,6 +158,19 @@ test('신기록은 하루에 종목당 한 번으로 세고, 같은 날 먼저 �
   assert.equal(rec['2026-12-01'], undefined);
   assert.deepEqual(Object.keys(rec['2026-12-05']['2026-12-05-0']), ['0', '2']);
   assert.equal(recordCount(rec['2026-12-05']), 1);
+});
+
+test('신기록은 카드마다 표시하고 요약에는 종목별 마지막 갱신만 남긴다', () => {
+  const first = day('2026-12-01', [['bench', [set(40, 8)]], ['row', [set(30, 8)]]]);
+  const next = day('2026-12-02', [['bench', [set(50, 8)]], ['row', [set(35, 8)]], ['bench', [set(60, 8), set(60, 9), set(60, 7)]]]);
+  const days = { [first.date]: first, [next.date]: next }, rec = allRecords(days, catalog);
+  assert.equal(recordCount(rec[first.date]), 0);
+  assert.deepEqual(recordSummary(rec[first.date]), []);
+  assert.equal(rec[next.date][next.items[0].k][0].kind, 'weight');
+  assert.equal(rec[next.date][next.items[2].k][1].kind, 'reps');
+  assert.equal(recordCount(rec[next.date]), 2);
+  assert.equal(fieldProgress(days, rec).risen, 2);
+  assert.deepEqual(recordSummary(rec[next.date]), [{ ex: 'bench', set: set(60, 9) }, { ex: 'row', set: set(35, 8) }]);
 });
 
 test('입력 힌트와 최고 기록', () => {

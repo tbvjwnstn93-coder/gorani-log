@@ -2,6 +2,7 @@ import { html, useMemo, useState } from '../../vendor/preact.js';
 import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay, progress } from '../data/store.js';
 import { addDays, agoText, durationText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
 import { bests, e1rm } from '../lib/history.js';
+import { recordSummary } from '../lib/records.js';
 import { setText, shareText } from '../lib/share-text.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
 import { dayMuscles, dayStats, hasWorkout, isDone, newKey, competes } from '../lib/workout.js';
@@ -193,7 +194,7 @@ function SummarySheet() {
   const [open, setOpen] = useState(false), [name, setName] = useState(null);
   if (!day) return null;
   const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {};
-  const risen = day.items.filter(it => rec[it.k]).map(it => ({ name: catalog.value[it.ex]?.name, set: it.sets[Math.max(...Object.keys(rec[it.k]).map(Number))] }));
+  const risen = recordSummary(rec);
   const p = progress.value, isToday = key === today.value;
   const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length;
   const gifts = isToday ? unlockedAt(nth) : [];
@@ -210,7 +211,7 @@ function SummarySheet() {
       ${s.volume > 0 && html`<p class="sum-total">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${many > 1 ? html`, 고라니 <b>${many.toLocaleString()}마리</b>를 들었어요` : '을 들었어요'}</p>`}
     </div>
     ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.kind + g.at}><${Sticker} name=${g.kind === 'hurdle' ? `hurdle-${g.id}` : `stage-${STAGES.findIndex(x => x.at === g.at)}`} size=${64} /><span>${g.kind === 'hurdle' ? html`<b>${josa(g.name, '을', '를')}</b> 뛰어넘었어요` : html`<b>${josa(g.name, '이', '가')}</b> 됐어요`}</span></p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'field'; }}>밭에 가 보기</button></div>`}
-    ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">신기록</b><span>${r.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
+    ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">신기록</b><span>${catalog.value[r.ex]?.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 세트 수와 보내는 글에는 안 들어가요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}
     <button class="btn primary wide" onClick=${send}><${Icon} name=${canShare ? 'share' : 'copy'} /> ${canShare ? '운동 기록 보내기' : '운동 기록 글로 복사'}</button>
     <button class="btn wide" onClick=${() => setOpen(!open)}>${open ? '글 접기' : '보낼 글 미리 보기'}</button>

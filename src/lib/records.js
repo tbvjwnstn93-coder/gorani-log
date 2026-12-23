@@ -1,6 +1,9 @@
 import { judge } from './history.js';
 import { isDone } from './workout.js';
 
+// 카드 키와 겹치지 않게 종목별 마지막 신기록을 별도로 둔다.
+const byExercise = Symbol('byExercise');
+
 // 모든 날의 신기록을 날짜 순서로 한 번에 찾는다. { [date]: { [itemKey]: { [세트 번호]: 판정 } } }
 export function allRecords(days, catalog) {
   const past = {}, out = {};
@@ -12,7 +15,11 @@ export function allRecords(days, catalog) {
       it.sets.forEach((s, i) => {
         if (before) {
           const j = judge(s, [...before, ...mine], { assist });
-          if (j) ((out[date] ??= {})[it.k] ??= {})[i] = j;
+          if (j) {
+            const rec = out[date] ??= { [byExercise]: new Map() };
+            (rec[it.k] ??= {})[i] = j;
+            rec[byExercise].set(it.ex, s);
+          }
         }
         if (isDone(s)) mine.push(s);
       });
@@ -22,5 +29,6 @@ export function allRecords(days, catalog) {
   return out;
 }
 
-// 하루 신기록 수. 한 종목에서 여러 세트가 갱신돼도 한 번으로 센다.
-export const recordCount = rec => Object.keys(rec ?? {}).length;
+// 같은 종목이 여러 카드로 나뉘어 있어도 하루에 한 번만 센다.
+export const recordCount = rec => rec?.[byExercise]?.size ?? 0;
+export const recordSummary = rec => Array.from(rec?.[byExercise] ?? [], ([ex, set]) => ({ ex, set }));
