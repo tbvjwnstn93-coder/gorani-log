@@ -149,7 +149,7 @@ export function listen(fb, db, uid) {
     stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), snap => {
       if (active !== session || (!snap.exists() && snap.metadata.fromCache)) return;
       const data = snap.data() ?? {};
-      receiveMeta(name, name === 'settings' ? data : data.items);
+      receiveMeta(name, name === 'settings' ? data : data.items, { partial: snap.metadata.fromCache });
     }, fail));
   }
   attachBackend(backend);

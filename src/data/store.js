@@ -16,7 +16,8 @@ export const catalog = signal({});
 export const routines = signal({});
 export const saved = signal({});                      // 사용자가 바꾼 설정만
 export const settings = computed(() => ({ ...DEFAULT_SETTINGS, ...saved.value }));
-export const status = signal({ ready: false, online: true, queued: false, pending: 0, error: null });
+// meta: 설정을 서버에서 한 번이라도 다 받았는지. 받기 전에는 뽑은 기록이 빠져 있을 수 있다.
+export const status = signal({ ready: false, meta: false, online: true, queued: false, pending: 0, error: null });
 
 export const history = computed(() => buildHistory(days.value));
 export const records = computed(() => allRecords(days.value, catalog.value));
@@ -37,7 +38,7 @@ const code = e => e?.code || String(e?.message ?? e ?? 'unknown');
 function snapshot() {
   const keys = dirtyDates();
   return { days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value,
-    dirty: keys, bases: bases(keys), sent: sents(keys), conflicts: conflicts.value, waiting: { ...waiting } };
+    dirty: keys, bases: bases(keys), sent: sents(keys), conflicts: conflicts.value, waiting: { ...waiting }, meta: !!status.value.meta };
 }
 
 // 화면 종료 이벤트가 오지 않을 수 있으므로 기기 저장은 입력 시점에 시작한다.
@@ -251,14 +252,18 @@ export function resolveConflict(date, keepMine) {
   if (keepMine) return send([date]); // 선택 이후 서버가 바뀌었으면 다시 비교한다.
 }
 
-export function receiveMeta(name, data) {
+// partial: 서버가 아니라 기기에 있던 조각이다. 방금 바꾼 칸만 들어 있을 수 있으므로 나머지를 지우지 않는다.
+export function receiveMeta(name, data, { partial = false } = {}) {
   const value = data ?? {};
   if (name === 'catalog' || name === 'routines') {
     const sig = name === 'catalog' ? catalog : routines;
-    sig.value = value;
+    sig.value = partial ? { ...sig.value, ...value } : value;
     if (waiting[name]) patchMap(sig, waiting[name]);
   }
-  if (name === 'settings') saved.value = { ...value, ...waiting.settings };
+  if (name === 'settings') {
+    saved.value = { ...(partial && saved.value), ...value, ...waiting.settings };
+    if (!partial && !status.value.meta) status.value = { ...status.value, meta: true };
+  }
   remember();
 }
 
@@ -283,7 +288,7 @@ export function restore(state) {
     routines.value = state.routines ?? {};
     saved.value = state.settings ?? {};
     conflicts.value = state.conflicts ?? {};
-    status.value = { ...status.value, unsynced: dirty.size + Object.keys(waiting).length };
+    status.value = { ...status.value, meta: !!state.meta, unsynced: dirty.size + Object.keys(waiting).length };
   });
 }
 
@@ -292,5 +297,5 @@ export function resetStore() {
   for (const job of dirty.values()) clearTimeout(job.timer);
   dirty.clear(); passed.clear();
   for (const k of Object.keys(waiting)) delete waiting[k];
-  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, online: true, queued: false, pending: 0, error: null }; });
+  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, meta: false, online: true, queued: false, pending: 0, error: null }; });
 }

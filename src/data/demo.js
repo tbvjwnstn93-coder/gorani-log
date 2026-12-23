@@ -35,10 +35,10 @@ function sampleCare(all, until) {
     if (WALK[n]) day.items.push({ k: `${date}w`, ex: `d_${WALK[n][0]}`, sets: [{ sec: WALK[n][1] * 60, km: null, ok: 1, at }] });
   }
 }
-function sampleGame(all, catalog, until) {
+function sampleGame(all, until) {
   let s = 11; const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x80000000; };
   const LEFT = 50, at = addDays(until, -6), pulls = pullMany([], 3, { rnd, pickup: null }).map(p => ({ ...p, at }));   // 둘러보는 사람이 마음껏 뽑아 보게 넉넉히 둔다
-  return { [pullKey(Date.parse(`${at}T12:00:00Z`), '00')]: pulls, gift: LEFT - ticketsOf(all, catalog, { gift: 1000, pulls }) + 1000 };
+  return { [pullKey(Date.parse(`${at}T12:00:00Z`), '00')]: pulls, gift: LEFT - ticketsOf(all, { gift: 1000, pulls }) + 1000 };
 }
 
 const SAMPLE = 3; // 지어낸 기록의 모양을 바꾸면 올린다. 옛 둘러보기 기록은 버리고 새로 채운다
@@ -53,8 +53,8 @@ export async function startDemo({ empty = false } = {}) {
     const names = new Set([...Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`), ...Object.values(WALK).map(x => `d_${x[0]}`)]);
     const all = sampleDays(todayKey()), catalog = Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }]));
     sampleCare(all, todayKey());
-    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }], ...sampleGame(all, catalog, todayKey()) } });
+    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }], ...sampleGame(all, todayKey()) } });
   }
-  status.value = { ...status.value, ready: true };
+  status.value = { ...status.value, ready: true, meta: true };
 }
 export const endDemo = async () => { await kv.del('state:demo'); resetStore(); };

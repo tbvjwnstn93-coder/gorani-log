@@ -14,7 +14,7 @@ import { Chip, Sheet, Sticker, SureButton, cx } from './bits.js';
 // 세 칸 모두 한 것을 적어야 켜진다. 운동은 세트 기록, 유산소는 시간, 단백질은 먹은 것.
 const CARE = [['workout', '운동', 'dumbbell'], ['cardio', '유산소', 'shoe'], ['protein', '단백질', 'egg']];
 const partly = { workout: c => c.sets && `${c.sets}/${WORK_SETS}세트`, cardio: c => c.min && `${c.min}/${CARDIO_MIN}분`, protein: c => c.meals && `${c.meals}/${MEALS}번` };
-const careAt = key => careOf(days.value[key], catalog.value);
+const careAt = key => careOf(days.value[key]);
 const goDraw = () => { closeAll(); tab.value = 'draw'; scrollTo(0, 0); };
 
 function open(id, key) {

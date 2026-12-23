@@ -43,8 +43,8 @@ test('이달의 라니가 아니었으면 다음 별 다섯은 꼭 이달의 라
 
 test('뽑기권은 적은 것으로만 받고, 많이 했다고 더 주지 않는다', () => {
   const sets = n => Array.from({ length: n }, () => set(60, 10)), run = (sec, more = {}) => ({ sec, km: null, ok: 1, ...more });
-  const care = (list, extra) => careOf(day('2026-12-24', list, extra), catalog);
-  assert.equal(payOf(careOf(undefined, catalog)), 0);
+  const care = (list, extra) => careOf(day('2026-12-24', list, extra));
+  assert.equal(payOf(careOf(undefined)), 0);
   assert.equal(care([['bench', sets(4)]]).workout, false);
   assert.equal(care([['bench', [...sets(4), set(40, 12, null, { t: 'warmup' })]]]).workout, false, '준비세트는 세지 않는다');
   assert.equal(payOf(care([['bench', sets(5)]])), PAY.workout);
@@ -67,9 +67,9 @@ test('남은 뽑기권은 뽑기가 생긴 날 뒤의 기록과 뽑은 횟수로
   const full = d => day(d, [['bench', Array.from({ length: 5 }, () => set(60, 10))]]), g = n => ({ gift: 0, pulls: Array(n).fill({ id: 'chef' }) });
   const before = addDays(SINCE, -1), next = addDays(SINCE, 1);
   const days = { [before]: full(before), [SINCE]: full(SINCE), [next]: { date: next, gym: null, memo: '', items: [], protein: ['egg', 'egg', 'egg'] } };
-  assert.equal(ticketsOf(days, catalog, g(0)), GIFT + 3, '가져온 옛 기록은 뽑기권이 되지 않는다');
-  assert.equal(ticketsOf(days, catalog, g(5)), GIFT - 2);
-  assert.equal(ticketsOf(days, catalog, g(50)), 0);
+  assert.equal(ticketsOf(days, g(0)), GIFT + 3, '가져온 옛 기록은 뽑기권이 되지 않는다');
+  assert.equal(ticketsOf(days, g(5)), GIFT - 2);
+  assert.equal(ticketsOf(days, g(50)), 0);
   assert.deepEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].map(d => canCheck(d, '2026-12-23')), [false, true, true, false]);
   assert.deepEqual(owned([{ id: 'chef' }, { id: 'chef' }, { id: 'king' }]), { chef: 2, king: 1 });
   assert.ok(pullOne([], { rnd: () => 0.5, pickup: null }).id);

@@ -80,20 +80,21 @@ export function pullMany(pulls, times, opt) {
 export const left5 = pulls => { let n = 0; for (let i = pulls.length - 1; i >= 0 && rani(pulls[i].id).star < 5; i--) n++; const pity = HARD - n; return pulls.length < GIFT && n === pulls.length ? Math.min(pity, GIFT - n) : pity; };
 
 // 그날 한 것. 모두 기록에서 센다. 유산소는 시간, 단백질은 먹은 것을 적은 횟수로 안다.
-export function careOf(day, catalog) {
+// 시간으로 적은 세트에는 sec 칸이 있다. 종목 정보를 아직 못 받았어도 셀 수 있게 세트만 본다.
+export function careOf(day) {
   let sets = 0, sec = 0, km = 0;
-  for (const it of day?.items ?? []) {
-    if (catalog[it.ex]?.mode !== 'time') { sets += it.sets.filter(counts).length; continue; }
-    for (const x of it.sets) if (isDone(x)) { sec += x.sec ?? 0; if (!x.sec) km += x.km ?? 0; }
+  for (const it of day?.items ?? []) for (const x of it.sets) {
+    if (x.sec === undefined) { if (counts(x)) sets++; }
+    else if (isDone(x)) { sec += x.sec ?? 0; if (!x.sec) km += x.km ?? 0; }
   }
   const meals = day?.protein?.length ?? 0;
   return { workout: sets >= WORK_SETS, cardio: sec >= CARDIO_MIN * 60 || km >= 1, protein: meals >= MEALS, sets, min: Math.floor(sec / 60), meals };
 }
 export const payOf = care => Object.entries(PAY).reduce((n, [k, v]) => n + (care[k] ? v : 0), 0);
 // 남은 뽑기권 = 시작 선물 + 뽑기가 생긴 날부터 한 것 - 뽑은 횟수. 따로 적어 두지 않으므로 기록과 어긋나지 않는다.
-export function ticketsOf(days, catalog, game, since = SINCE) {
+export function ticketsOf(days, game, since = SINCE) {
   let n = GIFT + (game.gift ?? 0) - game.pulls.length;
-  for (const [date, day] of Object.entries(days)) if (date >= since) n += payOf(careOf(day, catalog));
+  for (const [date, day] of Object.entries(days)) if (date >= since) n += payOf(careOf(day));
   return Math.max(0, n);
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.

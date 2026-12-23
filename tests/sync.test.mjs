@@ -122,6 +122,38 @@ test('부분 캐시를 삭제로 판단하지 않고, 종료된 계정의 리스
   emit(event(false)); assert.ok(S.days.value[date]);
 });
 
+test('기기에 있던 설정 조각은 나머지를 지우지 않고, 서버 답을 받은 뒤에야 다 안다고 본다', () => {
+  const pull = n => ({ [`pull_00000000${n}aa`]: [{ id: 'chef' }] });
+  S.resetStore(); S.restore({ days: {}, catalog: { a: { id: 'a' }, b: { id: 'b' } }, settings: { rest: 90, ...pull(1) } });
+  const on = {}, sdk = {
+    doc: (...path) => path.at(-1), collection() {},
+    onSnapshot(ref, opts, cb) { if (typeof opts === 'function') on[ref] = opts; return () => {}; },
+  };
+  listen(sdk, {}, 'fake');
+  const send = (name, data, fromCache) => on[name]({ exists: () => data != null, data: () => data, metadata: { fromCache } });
+  send('settings', null, true); assert.equal(S.saved.value.rest, 90, '기기에 없다는 답은 무시한다');
+  send('settings', pull(2), true); send('catalog', { items: { c: { id: 'c' } } }, true);
+  assert.deepEqual(S.saved.value, { rest: 90, ...pull(1), ...pull(2) });
+  assert.deepEqual(Object.keys(S.catalog.value), ['a', 'b', 'c']);
+  assert.equal(S.status.value.meta, false);
+  send('settings', { rest: 120, ...pull(1), ...pull(3) }, false); send('catalog', { items: { a: { id: 'a' } } }, false);
+  assert.deepEqual(S.saved.value, { rest: 120, ...pull(1), ...pull(3) }, '서버의 답은 그대로 받는다');
+  assert.deepEqual(Object.keys(S.catalog.value), ['a']);
+  assert.equal(S.status.value.meta, true);
+  disconnect(); S.resetStore(); assert.equal(S.status.value.meta, false);
+  S.restore({ days: {}, settings: {}, meta: true }); assert.equal(S.status.value.meta, true, '다 받은 적이 있으면 인터넷 없이 켜도 안다');
+  S.resetStore();
+});
+
+test('설정이 아직 하나도 없는 새 계정도 서버 답을 받으면 다 안다고 본다', () => {
+  S.resetStore();
+  let settings; const sdk = { doc: (...path) => path.at(-1), collection() {}, onSnapshot(ref, opts) { if (ref === 'settings') settings = opts; return () => {}; } };
+  listen(sdk, {}, 'fake');
+  settings({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
+  assert.equal(S.status.value.meta, true); assert.deepEqual(S.saved.value, {});
+  disconnect(); S.resetStore();
+});
+
 test('묶음의 종목 저장만 실패하면 완료된 날짜는 다시 보내지 않는다', async () => {
   let writes = 0;
   const sdk = { doc() {}, FieldPath: class {}, writeBatch: () => ({ set() {}, async commit() { throw failure; } }) };

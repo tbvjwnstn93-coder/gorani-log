@@ -1,5 +1,5 @@
 import { computed, html, signal, useEffect } from '../../vendor/preact.js';
-import { catalog, days, saveSettings, settings } from '../data/store.js';
+import { days, saveSettings, settings, status } from '../data/store.js';
 import { CARDIO_MIN, DAY_MAX, GIFT, HARD, MAX_COPY, MEALS, PAY, RANI, RATE, SOFT, WORK_SETS, left5, owned, pickupOf, pullKey, pullMany, rani, readGame, ticketsOf } from '../lib/gacha.js';
 import { muscle, toneOf } from '../lib/muscles.js';
 import { longDate, monthOf } from '../lib/dates.js';
@@ -8,7 +8,9 @@ import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { josa, skyOf } from './field-tab.js';
 
-const box = computed(() => readGame(settings.value)), left = computed(() => ticketsOf(days.value, catalog.value, box.value));
+// 뽑은 기록을 서버에서 다 받기 전에는 몇 장 남았는지 알 수 없으므로 0장으로 둔다.
+const known = computed(() => status.value.ready && status.value.meta);
+const box = computed(() => readGame(settings.value)), left = computed(() => (known.value ? ticketsOf(days.value, box.value) : 0));
 export const game = () => box.value, tickets = () => left.value;
 const rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
 const nowPick = () => pickupOf(Number(today.value.slice(0, 4)), monthOf(today.value));
@@ -22,13 +24,13 @@ export function DrawTab() {
   const lead = rani(g.lead ?? '') ?? rani(g.pulls.at(-1)?.id ?? '');
   return html`<div class="draw-tab">
     <div class="land meadow-land" data-sky=${skyOf(new Date().getHours())}>
-      <header class="land-head"><h1>라니 뽑기</h1><p class="ticket-count"><${Icon} name="ticket" size=${24} /><b>${n}</b></p></header>
+      <header class="land-head"><h1>라니 뽑기</h1><p class="ticket-count"><${Icon} name="ticket" size=${24} /><b>${known.value ? n : '…'}</b></p></header>
       <button class="thicket" aria-label="풀숲 흔들기, 1번 뽑기" onClick=${() => pull(1)}>
         <img class="back" src="assets/stickers/bush-back.webp" alt="" /><img class="peek" src=${`assets/stickers/${lead ? `rani-${lead.id}` : 'hello'}.webp`} alt="" /><img class="front" src="assets/stickers/bush-front.webp" alt="" />
       </button>
     </div>
     <div class="pulls"><button class="btn" disabled=${n < 1} onClick=${() => pull(1)}>1번 뽑기</button><button class="btn primary" disabled=${n < 10} onClick=${() => pull(10)}>10번 뽑기</button></div>
-    <p class="pity">${n < 1 ? html`<span>운동하고 뽑기권 받아 오라니.</span>` : html`<span><b>${left5(g.pulls)}번</b> 안에 별 다섯이 꼭 나와요</span>`}<button class="link" onClick=${() => openSheet('odds')}>확률 보기</button></p>
+    <p class="pity">${!known.value ? html`<span>기록을 불러오는 중이에요</span>` : n < 1 ? html`<span>운동하고 뽑기권 받아 오라니.</span>` : html`<span><b>${left5(g.pulls)}번</b> 안에 별 다섯이 꼭 나와요</span>`}<button class="link" onClick=${() => openSheet('odds')}>확률 보기</button></p>
     <button class="pickup" onClick=${() => openSheet('rani', { id: pick.id, peek: true })}><${Sticker} name=${`rani-${pick.id}`} size=${118} /><span><small>${monthOf(today.value)}월의 라니</small><b>${pick.name}</b><${Stars} n=${5} /><em>${pick.season ? `${pick.season}월에만 나와요` : '이번 달에 더 잘 나와요'}</em></span></button>
     <section class="album book"><header><h2>라니 도감</h2><p>${all}마리 중 ${kinds}마리</p></header>
       ${[5, 4, 3].map(star => html`<div key=${star} class="shelf" data-star=${star}><${Stars} n=${star} /><ul>${RANI.filter(r => r.star === star && (!r.season || have[r.id] || r.id === pick.id)).map(r => html`<li key=${r.id}>${have[r.id]
@@ -63,6 +65,7 @@ export const stage = signal(null); // { got, best, queue, step: 'bush' | 0.. | '
 
 export function pull(times) {
   const g = game();
+  if (!known.value) { say('기록을 다 불러온 다음에 뽑을 수 있어요'); return; }
   if (tickets() < times) { say('뽑기권이 모자라요. 오늘 한 걸 적으면 받아요.'); return; }
   const have = owned(g.pulls), got = pullMany(g.pulls, times, { rnd, pickup: nowPick() }).map(p => ({ ...p, at: today.value }));
   // 연출 중에 앱을 꺼도 잃어버리지 않게 먼저 저장한다.
