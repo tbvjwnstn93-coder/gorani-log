@@ -1,5 +1,6 @@
 import { T, V, shade } from './kit.js';
 import { LANE, PARTS, PLOT, SIZE, buildCrops, buildLand, buildSigns, lightFor, makeCloud, makeHurdle, makeWeather, seasonOf } from './field.js';
+import { edgeOf, isOff, spotsFor, standAt } from '../lib/spots.js';
 import { blink, makeHead, makeRunner } from './gorani.js';
 
 // 고라니 밭 장면. 비스듬히 내려다보는 작은 모형이고, 누르면 그쪽으로 다가간다.
@@ -7,7 +8,7 @@ import { blink, makeHead, makeRunner } from './gorani.js';
 const K = 1.34, HERE = -2.5, THERE = 2.75, FRONT = 4.02, PI = Math.PI;
 const ease = p => p * p * (3 - 2 * p), clamp = v => Math.min(1, Math.max(0, v)), lerp = (a, b, k) => a + (b - a) * k;
 
-export async function mountField(canvas, first, { onTap = () => {}, reduced = false, still = false } = {}) {
+export async function mountField(canvas, first, { onTap = () => {}, onMoved = () => {}, reduced = false, still = false } = {}) {
   await document.fonts?.load('20px Sign', `고라니주의${PARTS.join('')}0123456789`).catch(() => {});
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -21,33 +22,81 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
   const signs = buildSigns(), crops = buildCrops(), spot = shade(1.25, 1.1, 0.32); scene.add(signs.group, crops.group, spot);
   const clouds = [[-4.9, 2.75, 1.7, 1], [2.1, 3.7, -4.4, 0.82], [-3.4, 4.35, -0.9, 0.6]].map(([x, y, z, k]) => { const c = makeCloud(k); c.position.set(x, y, z); c.rotation.y = PI / 4; scene.add(c); return { c, x, z }; });
 
-  // ── 풀어놓은 라니 ── 도감 그림을 카메라 쪽으로 세워 둔다. 고라니가 달리는 길과 넘을 것, 표지판은 비워 둔 자리다.
-  const SPOTS = [[1.35, 3.8], [-3.6, 1.35], [-0.85, 3.95], [3.95, 2.05], [-3.75, 3.9]], TALL = 1.62, folk = new Map(), leaf = new T.PlaneGeometry(TALL, TALL);
+  // ── 풀어놓은 라니 ── 도감 그림을 카메라 쪽으로 세워 둔다. 집어서 옮길 수 있고, 밭 밖에 놓으면 떨어졌다가 기어 올라온다.
+  const TALL = 1.62, folk = new Map(), leaf = new T.PlaneGeometry(TALL, TALL);
   leaf.translate(0, TALL * 0.44, 0); // 그림 속 발이 땅에 닿는 높이
   let tint = '#ffffff';
   function gather() {
     const want = info.friends ?? [];
     for (const [id, f] of folk) if (!want.includes(id)) { scene.remove(f.m, f.sh); f.m.material.map?.dispose(); f.m.material.dispose(); folk.delete(id); }
-    want.slice(0, SPOTS.length).forEach((id, i) => {
+    const spots = spotsFor(want, info.spots);
+    want.forEach((id, i) => {
       let f = folk.get(id);
       if (!f) {
-        f = { id, m: new T.Mesh(leaf, new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, depthWrite: false })), sh: shade(0.6, 0.46, 0.3), hop: 0, seed: i * 1.7 + 0.6 };
+        f = { id, m: new T.Mesh(leaf, new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, depthWrite: false })), sh: shade(0.6, 0.46, 0.3), hop: 0, seed: i * 1.7 + 0.6, calm: 1, ox: 0, oz: 0, puff: 0 };
         f.m.visible = false; f.m.renderOrder = 2; folk.set(id, f); scene.add(f.m, f.sh);
         const img = new Image();
         img.onload = () => { if (dead || folk.get(id) !== f) return; const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; f.m.material.map = map; f.m.material.needsUpdate = true; f.m.visible = true; f.hop = 1; if (reduced || still) { mill(0); draw(); } };
         img.src = `assets/stickers/rani-${id}.webp`;
       }
-      [f.x, f.z] = SPOTS[i]; f.m.material.color.set(tint);
+      [f.x, f.z] = spots[id]; f.m.material.color.set(tint);
     });
+  }
+  // 발밑에 이는 흙먼지와 튀는 땀방울
+  const ball = new T.SphereGeometry(1, 8, 6), bits = Array.from({ length: 22 }, () => { const m = new T.Mesh(ball, new T.MeshBasicMaterial({ transparent: true, depthWrite: false })); m.visible = false; scene.add(m); return { m, life: 0 }; });
+  function toss(kind, x, y, z) {
+    const b = bits.find(q => q.life <= 0); if (!b) return;
+    const r = () => Math.random() - 0.5, sweat = kind === 'sweat';
+    Object.assign(b, { life: 1, kind, vx: r() * (sweat ? 2 : 0.8), vz: r() * (sweat ? 2 : 0.8), vy: sweat ? 2.2 + Math.random() : 0.5 }); b.m.material.color.set(sweat ? '#7fd0f5' : '#f1e2cc').multiply(new T.Color(tint)); b.m.scale.setScalar(0.045); b.m.material.opacity = sweat ? 1 : 0.75; b.m.position.set(x + r() * 0.3, y, z + r() * 0.3); b.m.visible = true;
+  }
+  function dust(dt) {
+    for (const b of bits) if (b.life > 0) {
+      b.life -= dt * (b.kind === 'sweat' ? 1.7 : 2.1); if (b.kind === 'sweat') b.vy -= dt * 7;
+      b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.m.scale.setScalar(b.kind === 'sweat' ? 0.045 : 0.07 + (1 - b.life) * 0.13); b.m.material.opacity = Math.max(0, b.life) * (b.kind === 'sweat' ? 1 : 0.75); b.m.visible = b.life > 0;
+    }
+  }
+  // 떨어지고(0.8초), 잠깐 안 보이다가, 가장자리를 기어올라 제자리로 허겁지겁 뛰어온다.
+  const FALL = 0.8, GONE = 1.15, CLIMB = 1.95;
+  function comeBack(f, dt) {
+    const r = f.run, s = t - r.at, [ex, ez] = r.edge, fall = s < FALL, climb = s >= GONE && s < CLIMB;
+    f.m.visible = fall || s >= GONE; f.m.material.opacity = fall ? clamp((FALL - s) / 0.25) : 1; f.sh.visible = s >= CLIMB;
+    if (fall) { const k = 1 - clamp(s / FALL) * 0.35; f.at.set(r.x, 0.45 + 1.1 * s - 9 * s * s, r.z); f.m.scale.setScalar(k); return s * 7 * r.side; }
+    if (s < CLIMB) { const q = clamp((s - GONE) / (CLIMB - GONE)), up = (Math.floor(q * 4) + ease(clamp((q * 4 % 1) * 1.6))) / 4; f.at.set(ex, lerp(-1.75, 0.05, Math.min(1, up)), ez); if (climb && Math.random() < dt * 9) toss('sweat', ex, f.at.y + 1.2, ez); return Math.sin(s * 30) * 0.16; }
+    const far = Math.hypot(f.x - ex, f.z - ez), took = Math.max(0.55, far / 4.4), q = (s - CLIMB) / took;
+    if (q >= 1) { f.run = null; f.calm = 0; f.puff = 2.4; f.at.set(f.x, 0, f.z); say(f, 'back'); return 0; }
+    f.at.set(lerp(ex, f.x, q), Math.abs(Math.sin(s * 19)) * 0.2, lerp(ez, f.z, q)); if (Math.random() < dt * 16) toss('dust', f.at.x, 0.08, f.at.z); if (Math.random() < dt * 9) toss('sweat', f.at.x, 1.25, f.at.z);
+    return Math.sin(s * 19) * 0.2 + r.lean * 0.16;
   }
   // 제자리에서 숨 쉬고, 가끔 폴짝 뛰고, 천천히 옆으로 오간다.
   function mill(dt) {
+    dust(dt);
     for (const f of folk.values()) {
-      const s = t + f.seed * 3, c = s % 9; if (f.hop > 0) f.hop = Math.max(0, f.hop - dt * 2.4);
-      const walk = Math.sin(s * 0.32) * 0.17, idle = c < 0.5 ? Math.sin((c / 0.5) * PI) * 0.13 : 0, y = Math.max(idle, Math.sin((1 - f.hop) * PI) * 0.4 * (f.hop > 0 ? 1 : 0)), breath = 1 + Math.sin(s * 2.1) * 0.012;
-      f.at = V(f.x + walk, 0, f.z - walk); if (me?.seq && f.hop === 0 && Math.hypot(me.g.position.x - f.at.x, me.g.position.z - f.at.z) < 0.9) f.hop = 1; // 고라니가 지나가면 폴짝 비킨다
-      f.m.position.set(f.at.x, y + 0.02, f.at.z); f.m.quaternion.copy(cam.quaternion); f.m.rotateZ(Math.sin(s * 1.05) * 0.025); f.m.scale.set(2 - breath, breath, 1); f.sh.position.set(f.at.x, 0.016, f.at.z); f.sh.scale.setScalar(1 / (1 + y));
+      const s = t + f.seed * 3, c = s % 9; let y = 0, roll = 0, breath = 1 + Math.sin(s * 2.1) * 0.012; f.at ??= V(f.x, 0, f.z); f.m.scale.setScalar(1); if (f.hop > 0) f.hop = Math.max(0, f.hop - dt * 2.4);
+      if (f.held) { // 손에 들려 버둥거린다. 밭 밖에서는 더 버둥거린다.
+        const p = under(f.held.nx, f.held.ny), off = isOff(p.x + f.held.dx, p.z + f.held.dz); f.at.set(p.x + f.held.dx, 0.45, p.z + f.held.dz); roll = reduced ? 0 : Math.sin(t * (off ? 34 : 17)) * (off ? 0.2 : 0.11); f.sh.visible = !off; if (off && Math.random() < dt * 8) toss('sweat', f.at.x, 1.6, f.at.z);
+      } else if (f.run) roll = comeBack(f, dt);
+      else {
+        f.calm = Math.min(1, f.calm + dt * 0.5); f.ox *= Math.exp(-dt * 9); f.oz *= Math.exp(-dt * 9); f.puff = Math.max(0, f.puff - dt); if (f.puff) { breath = 1 + Math.sin(t * 17) * 0.045; if (Math.random() < dt * 3) toss('sweat', f.x, 1.25, f.z); }
+        const walk = Math.sin(s * 0.32) * 0.17 * f.calm, idle = c < 0.5 ? Math.sin((c / 0.5) * PI) * 0.13 * f.calm : 0; y = Math.max(idle, Math.sin((1 - f.hop) * PI) * 0.4 * (f.hop > 0 ? 1 : 0)); roll = Math.sin(s * 1.05) * 0.025;
+        if (f.drop != null) { const d = t - f.drop; if (d > 0.55) f.drop = null; else { y = Math.max(0, 0.45 - 7 * d * d); if (!y) breath = 1 - Math.sin(clamp((d - 0.25) / 0.3) * PI) * 0.16; } }
+        f.at.set(f.x + walk + f.ox, y, f.z - walk + f.oz); f.sh.visible = true;
+        if (me?.seq && f.hop === 0 && Math.hypot(me.g.position.x - f.at.x, me.g.position.z - f.at.z) < 0.9) f.hop = 1; // 고라니가 지나가면 폴짝 비킨다
+      }
+      f.m.position.set(f.at.x, f.at.y + 0.02, f.at.z); f.m.quaternion.copy(cam.quaternion); f.m.rotateZ(roll); f.m.scale.x *= 2 - breath; f.m.scale.y *= breath; f.sh.position.set(f.at.x, 0.016, f.at.z); f.sh.scale.setScalar(1 / (1 + Math.max(0, f.at.y)));
     }
+  }
+  // 말풍선을 머리 위에 띄운다.
+  function say(f, kind) { const h = V(f.x, 1.35, f.z).project(cam); onTap({ kind, id: f.id, x: Math.min(72, Math.max(28, (h.x + 1) * 50)), y: Math.min(96, Math.max(22, (1 - h.y) * 50)) }); }
+  function lift(f, nx, ny) { goHome(); onTap(null); const p = under(nx, ny); f.held = { nx, ny, dx: f.at.x - p.x, dz: f.at.z - p.z }; f.run = null; f.drop = null; f.puff = 0; f.hop = 0; f.m.material.opacity = 1; f.m.visible = true; f.m.renderOrder = 3; }
+  function letGo(f, back = false) {
+    const { x, z } = f.at; f.held = null; f.m.renderOrder = 2; f.sh.visible = true; wake();
+    if (back) { f.ox = f.oz = 0; return; }
+    if (isOff(x, z)) {
+      if (reduced) { say(f, 'back'); return; }
+      const edge = edgeOf(x, z); f.run = { at: t, x, z, edge, side: x > z ? -1 : 1, lean: Math.sign((edge[0] - f.x) - (edge[1] - f.z)) || 1 }; return;
+    }
+    [f.x, f.z] = standAt(x, z, hurdle && { x: 0.12, z: LANE, w: hurdle.w }, [...folk.values()].filter(o => o !== f).map(o => [o.x, o.z]));
+    f.ox = reduced ? 0 : x - f.x; f.oz = reduced ? 0 : z - f.z; f.calm = 0; f.drop = reduced ? null : t; onMoved(f.id, [f.x, f.z]);
   }
 
   function wear() { // 장면을 info에 맞춘다
@@ -118,15 +167,19 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
   const hitBox = (o, w, h, d) => { let lo = 0, hi = 1e9; const c = [o.x, o.y, o.z], e = [[-w / 2, w / 2], [0, h], [-d / 2, d / 2]], ro = ray.ray.origin.toArray(), rd = ray.ray.direction.toArray(); for (let i = 0; i < 3; i++) { const a = (c[i] + e[i][0] - ro[i]) / rd[i], b = (c[i] + e[i][1] - ro[i]) / rd[i]; lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b)); } return lo < hi ? lo : null; };
   function find(nx, ny) {
     p2.set(nx, ny); aim(); ray.setFromCamera(p2, cam);
-    pt.copy(me.g.position); if (hitBox(pt, 1.7, 1.7, 1.3) != null) return { kind: 'gorani', id: 'gorani', top: 1.6 * me.k / K, at: pt.clone() };
+    // 고라니와 라니가 겹쳐 있으면 손가락에서 가까운 쪽
+    const away = (q, h) => { const c = V(q.x, q.y + h, q.z).project(cam); return Math.hypot((c.x - nx) * half, (c.y - ny) * vhalf); };
+    const near = [...folk.values()].filter(f => f.m.visible && f.at && !(f.run && t - f.run.at < CLIMB)).map(f => ({ f, d: away(f.at, 0.62) })).filter(q => q.d < 0.72 * zoom).sort((a, b) => a.d - b.d)[0];
+    pt.copy(me.g.position); const mine = hitBox(pt, 1.7, 1.7, 1.3) != null;
+    if (near && !(mine && away(pt, 0.75 * me.k / K) < near.d)) return { kind: 'rani', id: near.f.id, top: 1.35, at: V(near.f.at.x, 0, near.f.at.z) };
+    if (mine) return { kind: 'gorani', id: 'gorani', top: 1.6 * me.k / K, at: pt.clone() };
     if (hurdle) { pt.set(0.12, hurdle.lift ? hurdle.lift - 0.75 : 0, LANE); const h = hurdle.lift ? 1.5 : hurdle.h; if (hitBox(pt, hurdle.w * 2, h, 2.5) != null) return { kind: 'hurdle', id: hurdle.id, top: h, at: pt.clone() }; }
     pt.set(3.72, 0, 3.72); if (hitBox(pt, 0.9, 1.7, 0.9) != null) return { kind: 'sign', id: 'sign', top: 1.7, at: pt.clone() };
     pt.set(-3.75, 0, -3.8); if (hitBox(pt, 1.5, 2.2, 1.2) != null) return { kind: 'tree', id: 'persimmon', top: 1.9, at: pt.clone() };
-    const friend = [...folk.values()].filter(f => f.m.visible && f.at).sort((a, b) => b.at.x + b.at.z - a.at.x - a.at.z).find(f => hitBox(f.at, 0.8, 1.25, 0.8) != null);
-    if (friend) return { kind: 'rani', id: friend.id, top: 1.35, at: friend.at.clone() };
     let best = null; for (const id of PARTS) { const p = PLOT[id]; pt.set(p.x, 0, p.z); const d = hitBox(pt, p.w, 0.45, p.d); if (d != null && (!best || d < best.d)) best = { d, kind: 'plot', id, top: 0.5, at: pt.clone() }; }
     return best;
   }
+  function under(nx, ny) { p2.set(nx, ny); ray.setFromCamera(p2, cam); const { origin: o, direction: d } = ray.ray, k = -o.y / d.y; return V(o.x + d.x * k, 0, o.z + d.z * k); } // 손가락 밑의 땅
   let homeAt = Infinity;
   function tap(nx, ny) {
     const hit = find(nx, ny); if (!hit) { goHome(); onTap(null); return; }
@@ -141,24 +194,37 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
   function goHome() { zoomTo = 1; lookTo.copy(HOME); homeAt = Infinity; }
 
   let down = null;
-  const onDown = e => { down = { x: e.clientX, y: e.clientY, yaw: yawTo, moved: false, id: e.pointerId }; };
-  const onMove = e => { if (!down || e.pointerId !== down.id) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 8) { if (!down.moved) { down.moved = true; canvas.setPointerCapture?.(e.pointerId); } yawTo = Math.max(-0.6, Math.min(0.6, down.yaw - dx * 0.0052)); wake(); } };
-  const onUp = e => { if (!down) return; const d = down; down = null; if (d.moved) { yawTo = 0; return; } if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return; const r = canvas.getBoundingClientRect(); tap(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); };
-  const onCancel = () => { down = null; yawTo = 0; };
+  const spotOf = e => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
+  const onDown = e => { if (down?.held) return; const hit = find(...spotOf(e)); down = { x: e.clientX, y: e.clientY, yaw: yawTo, moved: false, id: e.pointerId, rani: hit?.kind === 'rani' ? folk.get(hit.id) : null, at: spotOf(e) }; };
+  // 라니를 집었을 때만 화면이 같이 밀리지 않게 한다. 다른 곳에서는 위아래로 그대로 넘어간다.
+  const onTouch = e => { if (down?.rani && e.cancelable) e.preventDefault(); };
+  const onMove = e => {
+    if (!down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x;
+    if (down.rani) {
+      if (!down.held) { if (Math.hypot(dx, e.clientY - down.y) < 7) return; if (folk.get(down.rani.id) !== down.rani) { down = null; return; } down.held = true; canvas.setPointerCapture?.(e.pointerId); aim(); lift(down.rani, ...down.at); }
+      const [nx, ny] = spotOf(e); Object.assign(down.rani.held, { nx, ny }); wake(); return;
+    }
+    if (Math.abs(dx) > 8) { if (!down.moved) { down.moved = true; canvas.setPointerCapture?.(e.pointerId); } yawTo = Math.max(-0.6, Math.min(0.6, down.yaw - dx * 0.0052)); wake(); }
+  };
+  const onUp = e => { if (!down || e.pointerId !== down.id) return; const d = down; down = null; if (d.held) { mill(0); letGo(d.rani); return; } if (d.moved) { yawTo = 0; return; } if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return; tap(...spotOf(e)); };
+  const onCancel = () => { const d = down; down = null; yawTo = 0; if (d?.held) letGo(d.rani, true); };
+  canvas.addEventListener('touchstart', onTouch, { passive: false });
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onCancel);
 
   // ── 돌리기. 안 보이면 멈추고, 가만히 있을 때는 초당 30장만 그린다. ──
   let raf = 0, lastT = 0, seen = true, fast = 0, beat = 0;
+  const busy = () => { for (const f of folk.values()) if (f.held || f.run) return true; return false; };
   const wake = () => { fast = performance.now() + 900; };
   function draw(all = true) { aim(); renderer.shadowMap.needsUpdate = all || beat++ % 2 === 0; renderer.render(scene, cam); } // 그림자는 두 번에 한 번만 다시 그린다
   function frame(ms) {
     raf = requestAnimationFrame(frame);
     if (!seen || document.hidden) { lastT = 0; return; }
-    if (lastT && ms - lastT < (ms < fast || me.seq ? 12 : 31)) return;
+    if (lastT && ms - lastT < (ms < fast || me.seq || busy() ? 12 : 31)) return;
     const dt = lastT ? Math.min(0.06, (ms - lastT) / 1000) : 0.016; lastT = ms;
     if (ms > homeAt) { goHome(); wake(); }
     const k = 1 - Math.exp(-dt * 7); zoom += (zoomTo - zoom) * k; look.lerp(lookTo, k); yaw += (yawTo - yaw) * k;
-    if (!reduced) step(dt);
+    if (!reduced) step(dt); else if (folk.size) mill(0);
     draw(false);
   }
   const watch = new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }); watch.observe(canvas);
@@ -174,7 +240,7 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
 
   return {
     update(next) { if (dead) return; info = next; wear(); crops.set(info.sets, t, reduced ? 'none' : 'new'); if (reduced) { step(0.001); draw(); } wake(); },
-    play() { goHome(); zoom = 1; look.copy(HOME); yaw = yawTo = 0; fit(); draw(); play(); }, pause() { cancelAnimationFrame(raf); raf = 0; },
+    play() { goHome(); zoom = 1; look.copy(HOME); yaw = yawTo = 0; fit(); draw(); play(); }, pause() { onCancel(); for (const f of folk.values()) if (f.run) { f.run = null; f.m.visible = true; f.m.material.opacity = 1; } cancelAnimationFrame(raf); raf = 0; },
     // 다가가지 않은 모습의 사진. 바탕은 투명하다.
     photo(width = 780) {
       const was = [zoom, look.clone(), yaw]; zoom = 1; look.copy(HOME); yaw = 0; draw();
@@ -183,10 +249,11 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     },
     head() { const p = me.g.position; aim(HOME, 1, 0); const h = V(p.x, 1.6 * me.k / K, p.z).project(cam); aim(); return { kind: 'gorani', id: 'gorani', x: Math.min(72, Math.max(28, (h.x + 1) * 50)), y: Math.min(96, Math.max(22, (1 - h.y) * 50)) }; },
     // 그림을 점검하거나 찍을 때 쓰는 손잡이
+    where: () => [...folk.values()].map(f => { const h = V(f.at.x, f.at.y + 0.6, f.at.z).project(cam); return { id: f.id, x: (h.x + 1) / 2, y: (1 - h.y) / 2, spot: [f.x, f.z], run: !!f.run, held: !!f.held }; }),
     seek(s) { step(s); draw(); }, go, cry(s = 1.5) { me.cry = t + s; }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     stop() {
       dead = true; cancelAnimationFrame(raf); watch.disconnect(); size.disconnect();
-      canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('touchstart', onTouch); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onCancel);
       scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); if (m?.type !== 'MeshStandardMaterial' || !m.vertexColors) m?.dispose?.(); } });
       renderer.dispose();
     },

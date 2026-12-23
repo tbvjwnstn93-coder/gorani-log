@@ -49,10 +49,12 @@ if (globalThis.document) {
   // 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
   for (const f of ['vendor/three.js', ...['field-scene', 'field', 'gorani', 'kit'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
 }
+// 옮긴 자리를 기억한다. 밭에 나와 있지 않은 라니의 자리는 남기지 않는다.
+function moveRani(id, spot) { const old = settings.value.spots ?? {}; saveSettings({ spots: { ...Object.fromEntries(friends.value.filter(k => old[k]).map(k => [k, old[k]])), [id]: spot } }); }
 function makeStage(info) {
   if (stage.making) return stage.making;
   const canvas = stage.canvas, mine = stage.making = import('../scene/field-scene.js')
-    .then(m => m.mountField(canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
+    .then(m => m.mountField(canvas, info, { onTap: hit => stage.onTap(hit), onMoved: moveRani, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
     .then(api => { if (stage.making !== mine) { api.stop(); throw new Error('그사이 로그아웃했다'); } return (stage.api = api); });
   return mine;
 }
@@ -70,7 +72,7 @@ function Scene({ p }) {
   const box = useRef(null);
   const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo ?? first());
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
-  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value };
+  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value, spots: settings.value.spots ?? {} };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
     let gone = false, timer;
@@ -134,6 +136,7 @@ function lineFor(hit, now, p) {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id], crop = muscle(hit.id).crop;
     return { name: `${hit.id} ${crop}밭`, text: n ? `이번 주 ${n}세트, ${crop} ${n}포기` : last ? `${last.ago}일째 비어 있어요` : '아직 아무것도 안 심었어요' };
   }
+  if (hit.kind === 'back') return { name: rani(hit.id).name, text: pickLine(['헉, 헉. 떨어질 뻔했잖아요.', '떨어졌잖아요! 밭에 놔 주세요.', '저 못 나는 거 알면서 그래요?', '방금 그거 유산소로 쳐 주세요.']) };
   if (hit.kind === 'rani') { const r = rani(hit.id); return { name: r.name, text: r.says }; }
   if (hit.kind === 'hurdle') { const h = HURDLES.find(x => x.id === hit.id); return { name: `${h.name}, ${h.tall}`, text: h.says }; }
   if (hit.kind === 'sign') return { name: '고라니 주의', text: '저 때문에 세운 거래요.' };
@@ -158,13 +161,13 @@ function goraniLines(now, p) {
 function Friends() {
   const list = friends.value, any = readGame(settings.value).pulls.length > 0;
   return html`<button class="friends" onClick=${() => { if (any) openSheet('friends'); else { tab.value = 'draw'; scrollTo(0, 0); } }}>
-    <span><b>${any ? '밭에 나온 라니' : '밭에 풀어놓을 라니'}</b><small>${any ? `${list.length} / ${FRIENDS}마리, 눌러서 고르기` : '뽑으면 여기서 같이 놀아요'}</small></span>
+    <span><b>${any ? '밭에 나온 라니' : '밭에 풀어놓을 라니'}</b><small>${any ? `${list.length} / ${FRIENDS}마리, 밭에서 끌어 옮겨 보세요` : '뽑으면 여기서 같이 놀아요'}</small></span>
     ${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${40} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
 }
 export function FriendsSheet() {
   const list = friends.value, pulls = readGame(settings.value).pulls, have = friendsOf(pulls, undefined, Infinity);
   const flip = id => { if (list.includes(id)) saveSettings({ friends: list.filter(x => x !== id) }); else if (list.length < FRIENDS) saveSettings({ friends: [...list, id] }); else say(`${FRIENDS}마리까지예요. 한 마리를 먼저 들여보내 주세요.`); };
-  return html`<${Sheet} title="밭에 풀어놓기" sub=${`${FRIENDS}마리까지 풀어놓을 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${closeAll}>밭 보러 가기</button>`}>
+  return html`<${Sheet} title="밭에 풀어놓기" sub=${`${FRIENDS}마리까지. 밭에서 끌면 자리를 옮길 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${closeAll}>밭 보러 가기</button>`}>
     <div class="album book pick"><ul>${have.map(id => { const r = rani(id), on = list.includes(id); return html`<li key=${id} data-star=${r.star} class="shelf"><button class=${cx(on && 'on')} aria-pressed=${on} onClick=${() => flip(id)}><${Sticker} name=${`rani-${id}`} size=${88} /><b>${r.name}</b>${on && html`<i class="copy"><${Icon} name="check" size=${13} /></i>`}</button></li>`; })}</ul></div>
   <//>`;
 }
