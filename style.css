@@ -350,6 +350,15 @@ input::placeholder, textarea::placeholder { color: #7f7065; font-weight: 400; op
 .toast { pointer-events: auto; max-width: 480px; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; border-radius: 17px; padding: 6px 8px 6px 17px; min-height: 50px; font-weight: 700; font-size: 15px; line-height: 1.4; box-shadow: 0 10px 30px rgb(46 30 20 / .3); animation: drop .2s cubic-bezier(.3, 1.4, .5, 1); } .toast span { padding: 5px 8px 5px 0; } .toast button { min-height: 40px; padding: 0 14px; border-radius: 12px; background: var(--carrot); color: var(--ink); font-weight: 800; white-space: nowrap; } @keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
 
 /* ── 넓은 화면 ── */
+
+/* ── 친구 소식 ── */
+.friend-card { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 82px; padding: 10px 13px 10px 9px; margin: 2px 0 12px; border-radius: 20px; background: var(--card); box-shadow: 0 3px 0 var(--line); text-align: left; }
+.friend-card img { flex: none; width: 58px; height: 58px; object-fit: contain; } .friend-open { flex: none; line-height: 0; } .friend-card > span { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.35; animation: news .36s cubic-bezier(.3, 1.5, .5, 1); } .friend-card small { color: var(--ink2); font-size: 13.5px; word-break: keep-all; } .friend-card .btn { flex: none; --face: var(--carrot-soft); --side: #efc79d; padding: 0 11px; white-space: nowrap; gap: 4px; } .friend-card .btn:disabled { opacity: 1; box-shadow: none; --face: transparent; color: var(--ink2); padding: 0 2px; }
+@keyframes news { from { transform: translateY(5px); opacity: 0; } }
+.friend-pair { display: flex; justify-content: center; gap: 14px; padding: 14px 0 10px; border-radius: 22px; background: var(--sky); } .friend-pair img { object-fit: contain; } .friend-pair figure { margin: 0; text-align: center; } .friend-pair figcaption { font-weight: 800; }
+.friend-code { display: block; width: 100%; padding: 18px 8px; border-radius: 20px; background: var(--mist); font: 800 clamp(27px, 9.4vw, 38px)/1.2 var(--text); letter-spacing: .05em; text-align: center; font-variant-numeric: tabular-nums; } .sheet input.friend-code { min-height: 82px; font-size: clamp(27px, 9.4vw, 38px); font-weight: 800; text-transform: uppercase; } .sheet input.friend-code::placeholder { opacity: .38; }
+.friend-seen { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; } .friend-seen > div { padding: 13px 14px; border-radius: 18px; background: var(--mist); } .friend-seen > div + div { background: var(--red-soft); } .friend-seen h3 { font-size: 15px; margin-bottom: 4px; } .friend-seen li { font-size: 14px; line-height: 1.45; padding: 3px 0; }
+
 @media (min-width: 900px) {
   .top-edge { display: none; }
   .app { max-width: 760px; padding: 34px 24px 60px; margin-left: max(150px, calc((100vw - 760px) / 2)); } .resting .app, .moving .app { padding-bottom: 160px; }

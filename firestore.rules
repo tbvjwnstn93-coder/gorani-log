@@ -1,10 +1,63 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function nick(n) { return n is string && n.size() >= 1 && n.size() <= 12; }
+
     // 내 기록은 users/{내 uid}/ 아래에만 저장하고, 로그인한 본인만 읽고 쓴다.
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signed() && me() == uid;
     }
+
+    // 친구와 잇기: 초대 번호. 번호를 아는 사람만 한 장씩 열어 볼 수 있고, 목록은 아무도 못 본다. 하루가 지나면 못 쓴다.
+    match /invites/{code} {
+      allow get: if signed();
+      allow create: if signed() && code.size() == 8
+        && request.resource.data.keys().hasOnly(['by', 'name', 'until'])
+        && request.resource.data.by == me() && nick(request.resource.data.name)
+        && request.resource.data.until is timestamp
+        && request.resource.data.until < request.time + duration.value(25, 'h');
+      allow delete: if signed() && resource.data.by == me();
+    }
+
+    // 둘만 보는 소식 게시판. 초대받은 사람이 수락할 때 한 번 만들어지고, 두 사람만 읽는다.
+    match /boards/{code} {
+      function invite() { return get(/databases/$(database)/documents/invites/$(code)).data; }
+      function seated() { return signed() && me() in get(/databases/$(database)/documents/boards/$(code)).data.members; }
+
+      allow get: if signed() && (resource == null || me() in resource.data.members);
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['members', 'names', 'since'])
+        && request.resource.data.members == [invite().by, me()]
+        && invite().by != me() && invite().until > request.time
+        && request.resource.data.names.keys().hasOnly([invite().by, me()])
+        && request.resource.data.names[invite().by] == invite().name && nick(request.resource.data.names[me()])
+        && request.resource.data.since is string && request.resource.data.since.size() == 10;
+      // 별명과 한 주 목표만 고칠 수 있다.
+      allow update: if signed() && me() in resource.data.members
+        && request.resource.data.keys().hasOnly(['members', 'names', 'since', 'goal'])
+        && request.resource.data.members == resource.data.members && request.resource.data.since == resource.data.since
+        && request.resource.data.names.keys().hasOnly(resource.data.members)
+        && nick(request.resource.data.names[me()])
+        && request.resource.data.get('goal', 9) is int && request.resource.data.get('goal', 9) >= 7 && request.resource.data.get('goal', 9) <= 12;
+      allow delete: if signed() && me() in resource.data.members;
+
+      // 소식 한 장: 날짜, 종류, 부위만. 무게나 메모 같은 다른 칸이 있으면 받지 않는다. 자기 이름으로만 쓴다.
+      match /news/{id} {
+        allow read, delete: if seated();
+        allow create, update: if seated()
+          && request.resource.data.keys().hasOnly(['uid', 'kind', 'date', 'parts', 'run', 'rani'])
+          && request.resource.data.uid == me()
+          && request.resource.data.kind in ['done', 'cheer', 'pull']
+          && request.resource.data.date is string && request.resource.data.date.size() == 10
+          && id == request.resource.data.date + '_' + request.resource.data.kind + '_' + me()
+          && request.resource.data.get('parts', []) is list && request.resource.data.get('parts', []).size() <= 3
+          && request.resource.data.get('run', false) is bool
+          && request.resource.data.get('rani', '') is string && request.resource.data.get('rani', '').size() <= 12;
+      }
+    }
+
     // 그 밖의 경로는 모두 막는다.
     match /{document=**} {
       allow read, write: if false;

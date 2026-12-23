@@ -14,6 +14,7 @@ import { MoreTab } from './ui/more.js';
 import { Sheets } from './ui/sheets.js';
 import { Pad } from './ui/pad.js';
 import { stopRest, TimerBar } from './ui/timer.js';
+import { FriendLink, forget } from './ui/friend-link.js';
 
 const online = signal(navigator.onLine);
 const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
@@ -41,7 +42,7 @@ function App() {
       <${TimerBar} /><${RunBar} />
       <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} />${id === 'draw' && tab.value !== 'draw' && tickets() > 0 && html`<i class="badge">${Math.min(99, tickets())}</i>`}</span>${tabName(id, label)}</button>`)}</nav>
     </div>
-    <${Pad} /><${Sheets} /><${PullStage} /><${Toast} />`;
+    <${Pad} /><${Sheets} /><${PullStage} /><${FriendLink} /><${Toast} />`;
 }
 
 function NetNote() {
@@ -96,7 +97,7 @@ async function leave() {
     return;
   }
   if (!await cloud.signOut()) { say('저장하지 못한 기록이 있어요. 백업 후 다시 시도해 주세요.'); return; }
-  clearSessionUI();
+  clearSessionUI(); forget();
   user.value = null;
 }
 

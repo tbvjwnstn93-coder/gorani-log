@@ -51,6 +51,12 @@ export async function addPassword(password) {
     await fb.updatePassword(me, password); // 내 Google 메일이라 이미 있다고 나오는 경우
   }
 }
+// 친구 소식 게시판이 쓰는 창구. 로그인을 확인할 때까지 기다린다.
+export async function door() {
+  await boot();
+  await auth.authStateReady();
+  return auth.currentUser ? { fb, db, uid: auth.currentUser.uid } : null;
+}
 export const signInWays = u => (u ?? auth?.currentUser)?.providerData?.map(p => p.providerId) ?? [];
 
 export async function signOut() {

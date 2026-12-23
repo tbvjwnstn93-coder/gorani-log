@@ -67,7 +67,7 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   // 다른 기기에서 같은 번호를 다른 날짜에 열었어도 기본 가져오기는 내 결과를 유지한다.
   const used = new Set(Object.keys(current.settings).map(ticketNumber).filter(Boolean));
   for (const [k, v] of Object.entries(bundle.settings ?? {})) {
-    if (k === 'gyms' || (!overwrite && (current.settings[k] !== undefined || used.has(ticketNumber(k))))) continue;
+    if (k === 'gyms' || k === 'friend' || (!overwrite && (current.settings[k] !== undefined || used.has(ticketNumber(k))))) continue;
     settings[k] = v;
   }
   return { days, catalog, routines, settings, skipped, keptProtein };

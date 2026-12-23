@@ -8,6 +8,8 @@ import { dayMuscles } from '../lib/workout.js';
 import { closeSheet, openSheet, say, today } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
+import { FriendCard } from './friend.js';
+import { view } from './friend-link.js';
 import { PartBars } from './part-bars.js';
 
 const week = signal(0);            // 0은 이번 주, -1은 지난주
@@ -24,6 +26,7 @@ export function FieldTab() {
       <header class="land-head"><h1><button aria-label=${`${name}, 이름 바꾸기`} onClick=${() => openSheet('name')}>${name}<${Icon} name="pencil" size=${20} /></button></h1><p>운동 ${p.workouts}일째<br /><b>${p.stage.name}</b></p></header>
       <${Scene} p=${p} />
     </div>
+    <${FriendCard} />
     <${Next} p=${p} />
     <${Week} />
     <${Hurdles} p=${p} />
@@ -37,7 +40,7 @@ function Scene({ p }) {
   const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
   const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
-  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1 };
+  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1 };
   useEffect(() => {
     let dead = false;
     import('../scene/field-scene.js').then(async m => {
@@ -59,12 +62,14 @@ function Scene({ p }) {
   </div>`;
 }
 
+const GUEST = ['운동 끝나고 들렀어요. 배추 냄새 좋네요.', '저는 떡이에요. 먹으면 안 돼요.', '체육관에도 놀러 와요. 매트가 말랑해요.', '바람이 좋아서 겉이 살짝 말랐어요.'];
 function lineFor(hit, now, p) {
   if (hit.kind === 'plot') {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id], crop = muscle(hit.id).crop;
     return { name: `${hit.id} ${crop}밭`, text: n ? `이번 주 ${n}세트, ${crop} ${n}포기` : last ? `${last.ago}일째 비어 있어요` : '아직 아무것도 안 심었어요' };
   }
   if (hit.kind === 'hurdle') { const h = HURDLES.find(x => x.id === hit.id); return { name: `${h.name}, ${h.tall}`, text: h.says }; }
+  if (hit.kind === 'guest') return { name: `${view.value?.name ?? '친구'}네 쑥떡이`, text: pickLine(GUEST) };
   if (hit.kind === 'sign') return { name: '고라니 주의', text: '저 때문에 세운 거래요.' };
   if (hit.kind === 'tree') return { name: '감나무', text: [12, 1, 2].includes(new Date().getMonth() + 1) ? '까치밥은 남겨 뒀어요.' : '떨어진 것만 먹어요. 아마도요.' };
   return { name: settings.value.gorani, text: hit.loud ? '꽤애애애액!' : pickLine(goraniLines(now, p)) };

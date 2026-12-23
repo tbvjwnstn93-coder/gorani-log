@@ -41,6 +41,21 @@
 - `src/data/store.js`가 입력하는 순간 기기 저장을 시작한다. IndexedDB에 전체 상태를, localStorage에 아직 서버가 확인하지 않은 것을 둔다. 연결되거나 다시 켜면 이어서 보낸다.
 - `junsu-log`와 주소(origin)가 같아서 기기 저장소를 나눠 쓴다. IndexedDB, localStorage, 캐시 이름은 모두 `gorani-log`로 시작해야 한다.
 
+## 친구와 잇기 (1단계: 소식 주고받기)
+
+준수 로그와 운동하라니를 잇는다. 기록은 각자의 Firebase에 그대로 두고, 둘만 보는 작은 게시판을 gorani-log 프로젝트의 Firestore에 둔다. 규칙은 gorani-log 저장소의 `firestore.rules`.
+
+- `invites/{번호}`: `{ by, name, until }`. 하루, 한 번. 번호를 아는 사람만 한 장씩 열 수 있다.
+- `boards/{번호}`: `{ members: [초대한 uid, 수락한 uid], names, since }`. 두 사람만 읽는다.
+- `boards/{번호}/news/{날짜_종류_uid}`: `{ uid, kind, date, parts, run }`. 종류는 `done`(운동함), `cheer`(떡이나 당근), `pull`(2단계에서 쓸 자리). 무게, 횟수, 종목, 메모, 헬스장 칸은 규칙이 받지 않는다.
+- 이어진 번호는 내 설정의 `friend`에 둔다. `{ code, until }`은 기다리는 중, `{ code, on: 1 }`은 이어진 것. 백업에서 가져오지 않는다.
+- 소식은 하루 한 장. 운동을 마쳤거나 마지막 세트에서 세 시간이 지나면 올린다. 이미 올린 날에 더 하면 부위가 더해지고, 기록을 지우면 내려간다. 내 기록과 게시판을 견주는 `newsDiff` 하나로 맞추므로 인터넷이 끊겼다 이어져도 따로 할 일이 없다.
+- 서버의 내 기록을 다 받은 뒤(`ready`이고 `online`)에만 맞춘다. 덜 받은 상태로 견주면 올린 소식을 지운다.
+- 두 저장소에 같은 파일: `src/lib/friend.js`, `src/data/board.js`, `src/ui/friend.js`, `src/ui/friend-link.js`. 한쪽을 고치면 다른 쪽에 그대로 옮긴다. 앱마다 다른 것은 `src/ui/friend-words.js`(말, 끝난 운동 고르기)와 `src/data/friend-door.js`(로그인 창구).
+- '며칠째 안 했다'처럼 재촉하는 말과 순위는 넣지 않는다.
+- 이 앱의 로그인을 그대로 쓴다. 친구가 오늘 운동했으면 쑥떡이(`src/scene/ssuk.js`)가 밭에 선다.
+- `tests/rules-sim.mjs`는 `firestore.rules`를 자바스크립트로 옮겨 돌리는 흉내다. 규칙을 고치면 `tests/friend.test.mjs`를 돌리고, Firebase 콘솔에서 다시 게시해야 적용된다.
+
 ## 로그인
 - Google, 이메일/비밀번호 두 가지를 Firebase에서 켜 둔다. 아이디 로그인은 앱이 아이디 뒤에 프로젝트 주소를 붙여 이메일 자리에 넣는 방식이다(`src/lib/login-id.js`). 그래서 아이디로 가입하면 비밀번호를 메일로 다시 만들 수 없다.
 - 아이폰 홈 화면 앱에서는 Google 창이 막힐 수 있다. Google로 가입한 사람은 더보기의 '비밀번호 만들기'로 메일 로그인도 열어 둘 수 있고, 같은 기록이 보인다.
