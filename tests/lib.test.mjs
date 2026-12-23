@@ -254,3 +254,8 @@ test('한 주에 어느 요일에 했는지, 한 달에 며칠마다 했는지',
   assert.deepEqual(weekDows(days, catalog, '2026-12-06'), { 가슴: ['화', '토'] });
   assert.deepEqual(weekDows(days, catalog, '2026-12-13'), {});
 });
+
+test('루돌프는 12월 24일과 25일 이틀만', async () => {
+  const { isXmas } = await import('../src/lib/field.js');
+  assert.deepEqual([[11, 23], [11, 24], [11, 25], [11, 26], [0, 25]].map(([m, d]) => isXmas(new Date(2026, m, d))), [false, true, true, false, false]);
+});

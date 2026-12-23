@@ -16,6 +16,9 @@ export const NAMES = [
 ];
 
 // 고라니의 성장. muscle은 어깨와 팔, tusk는 송곳니 길이(0~1).
+// 고라니는 뿔이 없다. 성탄 전날과 성탄절 이틀만 뿔 머리띠와 빨간 코를 단다.
+export const isXmas = d => d.getMonth() === 11 && (d.getDate() === 24 || d.getDate() === 25);
+
 export const STAGES = [
   { at: 0, name: '아기 고라니', muscle: 0.02, tusk: 0, fawn: true, note: '등에 흰 점이 있어요. 크면 없어져요.' },
   { at: 1, name: '풀 뜯는 고라니', muscle: 0.12, tusk: 0, note: '일단 먹고 시작해요.' },
