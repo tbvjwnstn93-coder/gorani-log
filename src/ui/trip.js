@@ -109,8 +109,9 @@ function Fight({ f, v, onDone }) {
       if (e.k === undefined) { setShown(i); next(i, 380); return; }
       const first = !used.has(e.who); used.add(e.who);
       const at = arena.current.querySelector(`[data-crew="${e.k}"]`), r = cast(fx, e.who, middle(at, canvas.current), middle(foe.current, canvas.current), { big: e.big, first });
-      setAct({ k: e.k, id: e.who, first, speed, wait: r.wait });
-      if (MOVES[e.who]) { later(() => setAct(a => a && { ...a, away: true }), r.wait); later(() => setAct(a => a && { ...a, away: false }), r.wait + MOVES[e.who]); }
+      setAct({ k: e.k, id: e.who, first, speed, cut: r.wait > 0 });
+      if (r.wait) later(() => setAct(a => a && { ...a, cut: false }), r.wait);
+      if (MOVES[e.who]) { later(() => setAct(a => a && { ...a, away: true }), r.from); later(() => setAct(a => a && { ...a, away: false }), r.from + MOVES[e.who]); }
       later(() => { setShown(i); buzz(starOf(e.who) === 5 ? [30, 40, 50] : 12); }, r.hit);
       next(i, r.end);
     };
@@ -127,7 +128,7 @@ function Fight({ f, v, onDone }) {
       <canvas class="trip-fx" ref=${canvas} aria-hidden="true"></canvas>
       ${e && html`<b key=${shown} class=${cx('trip-pop', e.big && 'big', starOf(e.who) === 5 && 'five', e.who === 'foe' ? 'bad' : e.who === 'heal' && 'good')} style=${mine ? 'right:22%;top:86px' : 'left:25%;top:226px'}>${e.who === 'foe' ? '-' : e.who === 'heal' ? '+' : ''}${e.p}</b>`}
       ${act?.first && !act.foe && starOf(act.id) !== 5 && act.id !== 'pal' && html`<${Tag} id=${act.id} />`}
-    </div>${act?.first && act.wait > 0 && !act.away && html`<${Cutin} key=${act.k} id=${act.id} speed=${act.speed} />`}</section>
+    </div>${act?.cut && html`<${Cutin} key=${act.k} id=${act.id} speed=${act.speed} />`}</section>
   <section class="trip-panel"><${Hp} foe now=${left} max=${f.foe.hp} name="핑계" /><${Hp} now=${hp} max=${f.trip.max} name="우리" />
     ${over ? html`<h2 class="verdict">${win ? '핑계를 물리쳤어요' : f.boss ? '이불에 말려들었어요' : '일단 도망쳤어요'}</h2>${!win && !f.boss && html`<p>져도 원정은 이어져요. 대신 고를 능력이 셋에서 둘로 줄어요.</p>`}<button class="btn primary big wide" onClick=${onDone}>${f.boss ? '결과 보기' : '능력 고르기'}</button>`
       : html`<p>${up.length ? `${up.map(c => nameOf(c.id)).join(', ')} 깨어남. 힘이 ${f.trip.cards.includes('awake') ? 3 : 2}배예요.` : '이번에는 깨어난 라니가 없어요.'}</p><button class="btn wide" onClick=${() => stop.current?.()}>건너뛰기</button>`}</section>`;
@@ -168,8 +169,9 @@ export function SkillShow({ id }) {
   const play = () => {
     quiet(); fx.current ??= new Fx(canvas.current, box.current); const im = new Image(); im.src = pic(id); fx.current.pics.set(id, im);
     const r = cast(fx.current, id, middle(box.current.querySelector('.skill-me'), box.current), middle(foe.current, box.current)), at = (fn, ms) => fx.current.after(ms, fn);
-    setAct({ wait: r.wait > 0 }); at(() => setAct({ away: !!MOVES[id] }), r.wait); if (MOVES[id]) at(() => setAct({}), r.wait + MOVES[id]); at(() => { setAct({ hurt: true }); buzz(); }, r.hit); at(() => fx.current.whenClear(() => setAct(null)), r.end);
+    setAct({ cut: r.wait > 0 }); const add = more => setAct(a => ({ ...a, ...more }));
+    if (r.wait) at(() => add({ cut: false }), r.wait); if (MOVES[id]) { at(() => add({ away: true }), r.from); at(() => add({ away: false }), r.from + MOVES[id]); } at(() => { add({ hurt: true }); buzz(); }, r.hit); at(() => fx.current.whenClear(() => setAct(null)), r.end);
   };
   return html`<div class="skill-show" ref=${box}><img class="skill-me" src=${pic(id)} alt="" style=${act?.away ? 'opacity:0' : act ? 'z-index:7' : ''} /><div class="skill-foe" ref=${foe}><img class=${cx(act?.hurt && 'hurt')} src=${foePic('alarm')} alt="" /></div><canvas class="trip-fx" ref=${canvas} aria-hidden="true"></canvas>
-    ${!act && html`<button class="btn small" onClick=${play}>기술 보기: ${skillOf(id).name}</button>`}${act && starOf(id) !== 5 && html`<${Tag} id=${id} />`}</div>${act?.wait && html`<${Cutin} id=${id} />`}`;
+    ${!act && html`<button class="btn small" onClick=${play}>기술 보기: ${skillOf(id).name}</button>`}${act && starOf(id) !== 5 && html`<${Tag} id=${id} />`}</div>${act?.cut && html`<${Cutin} id=${id} />`}`;
 }
