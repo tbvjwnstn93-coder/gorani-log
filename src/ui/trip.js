@@ -96,25 +96,26 @@ function Fight({ f, v, onDone }) {
   const { log, crew, win } = f.result, arena = useRef(null), canvas = useRef(null), foe = useRef(null), stop = useRef(null);
   const [shown, setShown] = useState(-1), [act, setAct] = useState(null), [over, setOver] = useState(false);
   useEffect(() => {
-    const fx = new Fx(canvas.current, arena.current), used = new Set(), timers = new Set(); let dead = false, speed = 1;
+    const fx = new Fx(canvas.current, arena.current), used = new Set(), later = (fn, ms) => fx.after(ms, () => !dead && fn()); let dead = false, speed = 1;
     for (const c of crew) if (MOVES[c.id]) { const im = new Image(); im.src = pic(c.id); fx.pics.set(c.id, im); }
-    const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (!dead) fn(); }, ms / speed); timers.add(t); };
+    // 별 넷부터는 앞뒤의 기술과 겹치지 않게 화면이 깨끗해진 다음에 넘어간다.
+    const next = (i, ms) => later(() => { const large = Math.max(starOf(log[i]?.who), starOf(log[i + 1]?.who)) >= 4; const go = () => { if (!dead) { setAct(null); step(i + 1); } }; if (large) fx.whenClear(go); else go(); }, ms);
     const finish = () => { setAct(null); setShown(log.length - 1); setOver(true); buzz(win ? [20, 40, 40] : 30); };
     const step = i => {
       if (i >= log.length) { finish(); return; }
       const e = log[i]; speed = e.round < 2 ? 1 : e.round < 4 ? 1.5 : 2.2; fx.speed = speed;
       if (still()) { setShown(i); later(() => step(i + 1), 320); return; }
-      if (e.who === 'foe') { setAct({ foe: true }); later(() => { setShown(i); buzz(); }, 190); later(() => { setAct(null); step(i + 1); }, 520); return; }
-      if (e.k === undefined) { setShown(i); later(() => step(i + 1), 380); return; }
+      if (e.who === 'foe') { setAct({ foe: true }); later(() => { setShown(i); buzz(); }, 190); next(i, 520); return; }
+      if (e.k === undefined) { setShown(i); next(i, 380); return; }
       const first = !used.has(e.who); used.add(e.who);
       const at = arena.current.querySelector(`[data-crew="${e.k}"]`), r = cast(fx, e.who, middle(at, canvas.current), middle(foe.current, canvas.current), { big: e.big, first });
       setAct({ k: e.k, id: e.who, first, speed, wait: r.wait });
       if (MOVES[e.who]) { later(() => setAct(a => a && { ...a, away: true }), r.wait); later(() => setAct(a => a && { ...a, away: false }), r.wait + MOVES[e.who]); }
       later(() => { setShown(i); buzz(starOf(e.who) === 5 ? [30, 40, 50] : 12); }, r.hit);
-      later(() => { setAct(null); step(i + 1); }, r.end);
+      next(i, r.end);
     };
     later(() => step(0), still() ? 300 : 1300);
-    const quit = () => { dead = true; timers.forEach(clearTimeout); fx.clear(); };
+    const quit = () => { dead = true; fx.clear(); };
     stop.current = () => { quit(); finish(); };
     return quit;
   }, []);
@@ -161,13 +162,13 @@ const Rules = ({ onDone }) => html`<section class="trip-panel first"><h2>한 주
 
 // ── 도감에서 기술 보기 ───────────────────────────────
 export function SkillShow({ id }) {
-  const box = useRef(null), canvas = useRef(null), foe = useRef(null), fx = useRef(null), timers = useRef([]), [act, setAct] = useState(null);
-  const quiet = () => { timers.current.forEach(clearTimeout); timers.current = []; fx.current?.clear(); };
+  const box = useRef(null), canvas = useRef(null), foe = useRef(null), fx = useRef(null), [act, setAct] = useState(null);
+  const quiet = () => fx.current?.clear();
   useEffect(() => quiet, []);
   const play = () => {
     quiet(); fx.current ??= new Fx(canvas.current, box.current); const im = new Image(); im.src = pic(id); fx.current.pics.set(id, im);
-    const r = cast(fx.current, id, middle(box.current.querySelector('.skill-me'), box.current), middle(foe.current, box.current)), at = (fn, ms) => timers.current.push(setTimeout(fn, ms));
-    setAct({ wait: r.wait > 0 }); at(() => setAct({ away: !!MOVES[id] }), r.wait); if (MOVES[id]) at(() => setAct({}), r.wait + MOVES[id]); at(() => { setAct({ hurt: true }); buzz(); }, r.hit); at(() => setAct(null), r.end + 200);
+    const r = cast(fx.current, id, middle(box.current.querySelector('.skill-me'), box.current), middle(foe.current, box.current)), at = (fn, ms) => fx.current.after(ms, fn);
+    setAct({ wait: r.wait > 0 }); at(() => setAct({ away: !!MOVES[id] }), r.wait); if (MOVES[id]) at(() => setAct({}), r.wait + MOVES[id]); at(() => { setAct({ hurt: true }); buzz(); }, r.hit); at(() => fx.current.whenClear(() => setAct(null)), r.end);
   };
   return html`<div class="skill-show" ref=${box}><img class="skill-me" src=${pic(id)} alt="" style=${act?.away ? 'opacity:0' : act ? 'z-index:7' : ''} /><div class="skill-foe" ref=${foe}><img class=${cx(act?.hurt && 'hurt')} src=${foePic('alarm')} alt="" /></div><canvas class="trip-fx" ref=${canvas} aria-hidden="true"></canvas>
     ${!act && html`<button class="btn small" onClick=${play}>기술 보기: ${skillOf(id).name}</button>`}${act && starOf(id) !== 5 && html`<${Tag} id=${id} />`}</div>${act?.wait && html`<${Cutin} id=${id} />`}`;
