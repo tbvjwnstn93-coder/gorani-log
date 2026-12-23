@@ -1,4 +1,5 @@
 // 앱에서 쓰는 고라니 스티커와 아이콘을 3D 모형에서 찍어 낸다. (tools/art.py가 이 화면을 열어 그림을 받아 간다)
+import { FOES, makeFoe } from './foe.js';
 import * as T from '../vendor/three.js';
 import { makeGorani, makeRunner } from '../src/scene/gorani.js';
 import { makeHurdle } from '../src/scene/field.js';
@@ -63,6 +64,8 @@ SHOTS['icon-512'] = icon(1.14, 0.9); SHOTS['icon-maskable'] = icon(1.46, 0.86);
 
 // 뽑기로 나오는 라니
 for (const id of DRAWN) SHOTS[`rani-${id}`] = { w: 480, ...(({ size = 1.6, look = [0, 0.63, 0], from = [0.12, 0.16, 1] }) => ({ size, look, from }))(makeRani(id)), build: cam => { const { g, noshade, letters = [] } = makeRani(id); return G(g, ...(noshade ? [] : [ground()]), ...letters.map(([t, size, color, x, y]) => at(letter(t, size, color, cam), x, y, 0.4))); } };
+// 주간 원정의 적
+for (const id of FOES) SHOTS[`foe-${id}`] = { w: 480, size: 1.72, look: [0, 0.72, 0], from: [0.12, 0.16, 1], build: () => G(makeFoe(id), at(shade(1.35, 0.95, 0.3), 0, 0.004, 0)) };
 // 뽑기 풀숲. 앞과 뒤 두 장 사이로 라니가 튀어나온다.
 const GREEN = ['#6fb23a', '#83c64a', '#5c9c2d', '#95d45c', '#4f8c26'];
 const thicket = (seed, n, w, lo, hi, z, reeds = 0) => () => { const r = seeded(seed), b = new Batch(), ball = new T.SphereGeometry(1, 20, 14), blade = new T.ConeGeometry(0.03, 0.42, 6); blade.translate(0, 0.21, 0);
