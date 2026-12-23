@@ -3,7 +3,7 @@ import { catalog, days, progress, saveSettings, settings } from '../data/store.j
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
-import { HURDLES, NAMES, NAME_MAX, STAGES, goranis } from '../lib/field.js';
+import { HURDLES, NAMES, NAME_MAX, STAGES, goranis, isXmas } from '../lib/field.js';
 import { dayMuscles } from '../lib/workout.js';
 import { closeSheet, openSheet, say, today } from './state.js';
 import { Icon } from './icons.js';
@@ -40,7 +40,7 @@ function Scene({ p }) {
   const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
   const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
-  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1 };
+  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock) };
   useEffect(() => {
     let dead = false;
     import('../scene/field-scene.js').then(async m => {
@@ -78,11 +78,11 @@ function lineFor(hit, now, p) {
 function goraniLines(now, p) {
   const parts = dayMuscles(days.value[today.value], catalog.value), d = new Date(), h = d.getHours();
   const last = Object.entries(lastTrained(days.value, catalog.value, today.value)).filter(([m, v]) => m !== '유산소' && v.ago < 40).sort((a, b) => b[1].ago - a[1].ago)[0];
-  const lines = [p.stage.note, '뿔은 없어요. 대신 송곳니가 있어요.', '뭘 먹었는지는 금방 까먹어요. 운동만 적으라니 편해요.', '저 수영도 잘해요. 냇물은 그냥 건너요.'];
+  const lines = [p.stage.note, ...(isXmas(d) ? [] : ['뿔은 없어요. 대신 송곳니가 있어요.']), '뭘 먹었는지는 금방 까먹어요. 운동만 적으라니 편해요.', '저 수영도 잘해요. 냇물은 그냥 건너요.'];
   if (parts.length) lines.push(`오늘 ${parts[0].m} ${parts[0].sets}세트. 풀맛이 좋아요.`, '물 한 모금 하고 와요. 저도 마실게요.');
   else if (last?.[1].ago >= 3) lines.push(`${last[0]}, ${last[1].ago}일째 쉬었어요. 슬슬 하라니?`);
   if (h >= 22 || h < 5) lines.push('이 시간에 깨어 있는 건 우리뿐이에요.');
-  if (d.getMonth() === 11) lines.push('뿔은 머리띠예요. 12월엔 루돌프 대타 뛰어요.');
+  if (isXmas(d)) lines.push('이 뿔은 머리띠예요. 이틀만 루돌프 대타 뛰어요.');
   if (p.risen) lines.push(`신기록 ${p.risen}번. 그때마다 소리 질렀어요.`);
   if (now.total >= 50) lines.push(`이번 주 ${now.total}세트. 밭이 꽉 차라니 좋네요.`);
   return lines;

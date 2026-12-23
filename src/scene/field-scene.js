@@ -30,10 +30,10 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     signs.paint(info.sets);
     if (hurdle?.id !== info.hurdle) { if (hurdle) scene.remove(hurdle.group, hurdle.sh); hurdle = null; if (info.hurdle) { hurdle = { id: info.hurdle, ...makeHurdle(info.hurdle) }; hurdle.group.position.x = 0.12; hurdle.group.position.z = LANE; hurdle.sh = shade(hurdle.w * 2.6, 3.1, hurdle.lift ? 0.16 : 0.24); hurdle.sh.position.set(0.12, 0.012, LANE); scene.add(hurdle.group, hurdle.sh); } }
     visit();
-    const look = `${info.stage.name}${info.month === 12}`;
+    const look = `${info.stage.name}${!!info.xmas}`;
     if (me?.look !== look) {
       if (me) scene.remove(me.g);
-      const opt = { muscle: info.stage.muscle, tusk: info.stage.tusk, fawn: !!info.stage.fawn, xmas: info.month === 12 }, g = makeRunner(opt), k = info.stage.fawn ? K * 0.82 : K; g.scale.setScalar(k);
+      const opt = { muscle: info.stage.muscle, tusk: info.stage.tusk, fawn: !!info.stage.fawn, xmas: !!info.xmas }, g = makeRunner(opt), k = info.stage.fawn ? K * 0.82 : K; g.scale.setScalar(k);
       const u = g.userData, yell = makeHead({ mood: 'scream', tusk: opt.tusk, xmas: opt.xmas }); yell.scale.copy(u.head.scale); yell.position.copy(u.head.position); yell.rotation.x = -0.3; yell.visible = false; u.neck.add(yell); u.yell = yell;
       scene.add(g); me = { g, look, k, seq: null, hop: 0, shout: 0, seed: 0.4, next: 1.6 };
     }
