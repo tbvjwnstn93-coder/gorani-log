@@ -1,7 +1,7 @@
 import { html, render, signal } from '../vendor/preact.js';
 import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
-import { demo, hush, say, sheets, tab, tickDay, toast, touch, user } from './ui/state.js';
+import { closeAll, demo, goDay, hush, openSheet, say, sheets, tab, tickDay, toast, today, touch, user } from './ui/state.js';
 import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
@@ -11,8 +11,7 @@ import { CalendarTab } from './ui/calendar.js';
 import { MoreTab } from './ui/more.js';
 import { Sheets } from './ui/sheets.js';
 import { Pad } from './ui/pad.js';
-import { TimerBar } from './ui/timer.js';
-import { openSheet } from './ui/state.js';
+import { stopRest, TimerBar } from './ui/timer.js';
 
 const online = signal(navigator.onLine);
 const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
@@ -54,8 +53,17 @@ function Toast() {
   return html`<div class="toast-spot" aria-live="polite">${t && html`<div class="toast" key=${t.id}><span>${t.text}</span>${t.action && html`<button onClick=${() => { hush(); t.action(); }}>${t.label}</button>`}</div>`}</div>`;
 }
 
+// 이전 사용자의 입력창, 되돌리기, 타이머를 다음 세션에 남기지 않는다.
+function clearSessionUI() {
+  hush(); stopRest(); closeAll(); goDay(today.value);
+  document.documentElement.classList.remove('resting');
+}
+
+let stopWatching;
 async function startDemo(empty = false) {
   const m = await import('./data/demo.js');
+  stopWatching?.();
+  stopWatching = null;
   demo.value = true;
   await m.startDemo({ empty });
   sessionStorage.setItem('gorani-log:demo', '1');
@@ -68,6 +76,10 @@ async function leave() {
     const m = await import('./data/demo.js');
     await m.endDemo();
     sessionStorage.removeItem('gorani-log:demo');
+    const url = new URL(location.href);
+    url.searchParams.delete('demo');
+    history.replaceState(history.state, '', url);
+    clearSessionUI();
     demo.value = false; user.value = null;
     boot();
     return;
@@ -83,9 +95,10 @@ async function boot() {
   const last = cloud.lastUser();
   if (last && await cloud.openCache(last.uid)) { user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
   try {
-    await cloud.watchUser(async u => {
+    stopWatching = await cloud.watchUser(async u => {
       if (demo.value) return;
       if (!u || user.value?.uid !== u.uid) {
+        if (user.value) clearSessionUI();
         cloud.disconnect(); resetStore();
         if (!u) { user.value = null; return; }
         user.value = undefined;
