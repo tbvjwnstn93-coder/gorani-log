@@ -54,12 +54,19 @@ export function fakeServer() {
   server.as = uid => {
     let on = true, queue = [];
     const can = (op, path, data) => allowed({ store, auth: uid, op, path, data, time: server.time ?? Date.now() });
-    const commit = ops => { for (const o of ops) if (!can(o.del ? 'delete' : store.has(o.path) ? 'update' : 'create', o.path, o.data)) throw denied(); for (const o of ops) { server.log.push([uid, o.del ? 'del' : 'set', o.path, o.data]); if (o.del) store.delete(o.path); else store.set(o.path, clone(o.data)); } };
+    const commit = ops => {
+      for (const o of ops) {
+        // 게시판의 최상위 칸은 요청을 보낼 때가 아니라 처리할 때의 값과 합친다.
+        if (o.mergeFields) o.data = { ...store.get(o.path), ...Object.fromEntries(o.mergeFields.map(k => [k, o.data[k]])) };
+        if (!can(o.del ? 'delete' : store.has(o.path) ? 'update' : 'create', o.path, o.data)) throw denied();
+      }
+      for (const o of ops) { server.log.push([uid, o.del ? 'del' : 'set', o.path, o.data]); if (o.del) store.delete(o.path); else store.set(o.path, clone(o.data)); }
+    };
     const send = ops => new Promise((ok, no) => { const go = () => { try { commit(ops); ok(); } catch (e) { no(e); } queueMicrotask(ring); }; on ? queueMicrotask(go) : queue.push(go); });
     const snap = path => { const d = store.get(path); return { id: path.split('/').at(-1), exists: () => !!d, data: () => clone(d), metadata: { fromCache: false, hasPendingWrites: false } }; };
     const fb = {
       doc: (_, ...p) => ({ path: p.join('/') }), collection: (_, ...p) => ({ path: p.join('/'), many: true }),
-      setDoc: (r, data) => send([{ path: r.path, data }]), deleteDoc: r => send([{ path: r.path, del: true }]),
+      setDoc: (r, data, options) => send([{ path: r.path, data, mergeFields: options?.mergeFields }]), deleteDoc: r => send([{ path: r.path, del: true }]),
       writeBatch: () => { const ops = []; return { set: (r, data) => ops.push({ path: r.path, data }), delete: r => ops.push({ path: r.path, del: true }), commit: () => send(ops) }; },
       onSnapshot(r, _opt, next, error) {
         let last;

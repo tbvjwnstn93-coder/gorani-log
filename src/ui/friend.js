@@ -1,12 +1,13 @@
 import { html, useState } from '../../vendor/preact.js';
 import { NICK_MAX, josa, partWords, readCode, showCode } from '../lib/friend.js';
-import { longDate } from '../lib/dates.js';
+import { addDays, longDate, weekStart } from '../lib/dates.js';
 import { accept, board, cancel, cheer, invite, leave, link, login, needLogin, peek, view } from './friend-link.js';
 import { W } from './friend-words.js';
 import { GoalRow, PairWeek } from './pair.js';
-import { PAIR_MAX } from '../lib/pair.js';
+import { PAIR_MAX, didPairWorkout } from '../lib/pair.js';
+import { days, settings } from '../data/store.js';
 import { rani } from '../lib/gacha.js';
-import { openSheet, say } from './state.js';
+import { openSheet, say, today } from './state.js';
 import { Icon } from './icons.js';
 import { Field, Sheet, SureButton, cx } from './bits.js';
 
@@ -15,9 +16,16 @@ const Pic = ({ name, size = 58 }) => html`<img src=${`assets/${name.startsWith('
 
 // 카드에 쓸 말. '며칠째 쉬었다' 같은 말은 하지 않는다.
 export function cardWords(v) {
-  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '', paid = v.week?.both.length ?? PAIR_MAX, r = v.brag && rani(v.brag);
-  if (v.theirs && v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${paid <= PAIR_MAX ? ' 뽑기권도 1장씩!' : also}` };
-  if (v.theirs) return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: paid < PAIR_MAX ? '나도 오늘 하면 둘 다 뽑기권 1장 더' : v.cheered ? `${W.visitIn()}. ${W.cheerIn}도 왔어요.` : W.visitIn() };
+  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '', r = v.brag && rani(v.brag);
+  if (v.theirs) {
+    const extra = also + (r ? ` ${'★'.repeat(r.star)} ${josa(r.name, '을', '를')} 뽑았어요.` : '');
+    const date = today.value, week = weekStart(date);
+    const has = d => settings.value['pair_d_' + d] === 1 && didPairWorkout(days.value[d]);
+    if (v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${has(date) && v.week.both.length <= PAIR_MAX ? ' 뽑기권도 1장!' : ''}${extra}` };
+    const paid = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter(d => d <= date && has(d)).length;
+    const hint = paid < PAIR_MAX && !has(date) ? '나도 오늘 하면 뽑기권 1장 더' : W.visitIn();
+    return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: hint + extra };
+  }
   if (r) return { pic: `rani-${r.id}`, title: `${josa(v.name, '이', '가')} ${josa(r.name, '을', '를')} 뽑았어요`, sub: `${'★'.repeat(r.star)}${also}` };
   if (v.cheered) return { pic: W.pic, title: `${josa(v.name, '이', '가')} ${josa(W.cheerIn, '을', '를')} 보냈어요`, sub: W.cheerInSub };
   if (v.me) return { pic: W.pic, title: '소식을 보냈어요', sub: W.visitOut() };

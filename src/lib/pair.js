@@ -1,4 +1,5 @@
-import { weekStart } from './dates.js';
+import { isDateKey, weekStart } from './dates.js';
+import { counts } from './workout.js';
 
 // 친구와 함께 받는 뽑기권. 두 앱(준수 로그, 운동하라니)에 같은 파일이 있다. 한쪽을 고치면 다른 쪽도 같이 고친다.
 // 1) 같은 날 둘 다 운동하면 한 장씩. 한 주에 두 번까지.
@@ -9,38 +10,74 @@ const KEY = /^pair_([dw])_(\d{4}-\d{2}-\d{2})$/;
 export const goalOf = board => (Number.isInteger(board?.goal) ? Math.min(GOAL_MAX, Math.max(GOAL_MIN, board.goal)) : GOAL);
 const weekOf = date => weekStart(date, 0);      // 두 앱의 '한 주의 시작' 설정이 달라도 같은 주를 보게 늘 일요일부터 센다
 
-// done: { 날짜: { me, them } }
-export function doneDays(board, uid) {
+// 소식에 포함하는 운동과 같은 기준이다. 준비세트만 남은 날은 제외한다.
+export const didPairWorkout = day => !!day?.items?.some(it => it.sets.some(counts));
+export function validClaim(key, value) {
+  const m = KEY.exec(key);
+  return !!m && value === 1 && isDateKey(m[2]) && (m[1] === 'd' || weekOf(m[2]) === m[2]);
+}
+
+// done: { 날짜: { me, them } }. 두 기기의 날짜가 달라도 내 앱 날짜까지만 센다.
+export function doneDays(board, uid, today) {
   const out = {};
-  for (const n of Object.values(board?.news ?? {})) if (n.kind === 'done') (out[n.date] ??= {})[n.uid === uid ? 'me' : 'them'] = 1;
+  if (!board?.members?.includes(uid) || (board.since != null && !isDateKey(board.since))) return out;
+  for (const n of Object.values(board.news ?? {})) {
+    if (n?.kind !== 'done' || !board.members.includes(n.uid) || !isDateKey(n.date)) continue;
+    if ((board.since && n.date < board.since) || (today && n.date > today)) continue;
+    (out[n.date] ??= {})[n.uid === uid ? 'me' : 'them'] = 1;
+  }
   return out;
 }
 export function pairWeek(done, goal, date) {
   const week = weekOf(date), slots = [], both = [];
-  for (const d of Object.keys(done).filter(d => weekOf(d) === week).sort()) {
+  for (const d of Object.keys(done).filter(d => isDateKey(d) && weekOf(d) === week).sort()) {
     if (done[d].me) slots.push('me');
     if (done[d].them) slots.push('them');
     if (done[d].me && done[d].them) both.push(d);
   }
   return { slots, both, goal, full: slots.length >= goal };
 }
-// 게시판을 보고 이번에 새로 받을 것. 설정에 그대로 저장하면 된다.
-export function newClaims({ done, goal, today, settings }) {
-  const patch = {}, dates = Object.keys(done).filter(d => d <= today);
-  for (const week of new Set(dates.map(weekOf))) {
-    const w = pairWeek(Object.fromEntries(dates.map(d => [d, done[d]])), goal, week);
-    let room = PAIR_MAX - Object.keys(settings).filter(k => KEY.exec(k)?.[1] === 'd' && weekOf(k.slice(7)) === week).length;
-    for (const d of w.both) if (!settings[`pair_d_${d}`] && room-- > 0) patch[`pair_d_${d}`] = 1;
-    if (w.full && !settings[`pair_w_${week}`]) patch[`pair_w_${week}`] = 1;
+// 원본은 지우지 않고 오늘까지 받은 주간 보상과 내 운동이 남은 날만 센다.
+function earned(settings, didOn, today) {
+  let weekly = 0;
+  const daily = {};
+  for (const [key, value] of Object.entries(settings ?? {})) {
+    if (!validClaim(key, value)) continue;
+    const date = key.slice(7);
+    if (date > today) continue;
+    if (key.startsWith('pair_w_')) weekly++;
+    else if (didOn(date)) {
+      const week = weekOf(date);
+      daily[week] = (daily[week] ?? 0) + 1;
+    }
+  }
+  return { weekly, daily };
+}
+
+// 게시판에 삭제 전 소식이 남아 있을 수 있다. 내 기록으로 한 번 더 확인한다.
+export function newClaims({ done, goal, today, settings, didOn = () => true }) {
+  const patch = {}, weeks = new Map(), { daily } = earned(settings, didOn, today);
+  for (const [date, entry] of Object.entries(done)) {
+    if (!isDateKey(date) || date > today) continue;
+    const week = weekOf(date);
+    if (!weeks.has(week)) weeks.set(week, {});
+    weeks.get(week)[date] = { me: entry.me && didOn(date), them: entry.them };
+  }
+  for (const [week, entries] of weeks) {
+    const w = pairWeek(entries, goal, week);
+    let room = PAIR_MAX - (daily[week] ?? 0);
+    for (const d of w.both) {
+      if (room <= 0) break;
+      const key = `pair_d_${d}`;
+      if (settings[key] === 1) continue;
+      patch[key] = 1;
+      room--;
+    }
+    if (w.full && settings[`pair_w_${week}`] !== 1) patch[`pair_w_${week}`] = 1;
   }
   return patch;
 }
-// 받아 둔 장수. 내 기록을 지운 날은 빠진다.
 export function pairCount(settings, didOn, today) {
-  let n = 0; const days = {};
-  for (const [k, v] of Object.entries(settings ?? {})) {
-    const m = KEY.exec(k); if (!m || v !== 1 || m[2] > today) continue;
-    if (m[1] === 'w') n++; else if (didOn(m[2])) days[weekOf(m[2])] = (days[weekOf(m[2])] ?? 0) + 1;
-  }
-  return n + Object.values(days).reduce((a, x) => a + Math.min(PAIR_MAX, x), 0);
+  const { weekly, daily } = earned(settings, didOn, today);
+  return weekly + Object.values(daily).reduce((a, x) => a + Math.min(PAIR_MAX, x), 0);
 }

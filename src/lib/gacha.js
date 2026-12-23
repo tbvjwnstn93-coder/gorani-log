@@ -1,6 +1,6 @@
 import { countsStrength, isDone, isTimeSet } from './workout.js';
 import { addDays, isDateKey, todayKey } from './dates.js';
-import { pairCount } from './pair.js';
+import { didPairWorkout, pairCount, validClaim } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
 // 무게나 세트 수로 더 주지 않는다. 많이 할수록 이득이면 무리하게 되기 때문이다. 하루에 받을 수 있는 장수가 정해져 있다.
@@ -108,7 +108,7 @@ export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
   let n = GIFT + (game.gift ?? 0) - game.pulls.length;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
-  return Math.max(0, n + pairCount(game.pair, date => (days[date]?.items ?? []).some(it => it.sets.some(isDone)), today));
+  return Math.max(0, n + pairCount(game.pair, date => didPairWorkout(days[date]), today));
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.
 export const canCheck = (date, today) => date === today || date === addDays(today, -1);
@@ -150,7 +150,8 @@ const validPull = p => !!rani(p?.id) && (p.at === undefined || isDateKey(p.at)) 
 // 둘러보기는 예시 운동이 이미 벌어 둔 장수만큼 시작 잔액을 조정한다.
 const validGift = ({ gift, sample }) => gift === undefined || (Number.isSafeInteger(gift) && (gift >= 0 || sample != null));
 export function validGameSettings(settings) {
-  return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged;
+  return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged
+    && Object.entries(settings).every(([k, v]) => !k.startsWith('pair_') || validClaim(k, v));
 }
 export function readGame(settings) {
   const pulls = [], slots = new Map();

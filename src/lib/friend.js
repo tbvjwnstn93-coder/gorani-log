@@ -58,9 +58,9 @@ export function newsDiff({ have, want, uid, since, today }) {
 // 화면에 보여 줄 것
 export function readBoard(board, uid, today) {
   if (!board?.members?.includes(uid)) return null;
-  const other = board.members.find(m => m !== uid), at = (kind, who, date = today) => board.news[`${date}_${kind}_${who}`] ?? null;
+  const other = board.members.find(m => m !== uid), at = (kind, who, date = today) => date < board.since ? null : board.news?.[`${date}_${kind}_${who}`] ?? null;
   const nick = (who, fallback) => typeof board.names?.[who] === 'string' && board.names[who] || fallback;
-  return { other, name: nick(other, '친구'), mine: nick(uid, '나'), theirs: at('done', other), me: at('done', uid), cheered: !!at('cheer', other), sent: !!at('cheer', uid), before: at('done', other, addDays(today, -1)), brag: at('pull', other)?.rani ?? null, week: pairWeek(doneDays(board, uid), goalOf(board), today) };
+  return { other, name: nick(other, '친구'), mine: nick(uid, '나'), theirs: at('done', other), me: at('done', uid), cheered: !!at('cheer', other), sent: !!at('cheer', uid), before: at('done', other, addDays(today, -1)), brag: at('pull', other)?.rani ?? null, week: pairWeek(doneDays(board, uid, today), goalOf(board), today) };
 }
 // 받침에 따라 달라지는 조사. 한글로 끝나지 않는 별명은 받침이 없는 것으로 본다.
 export const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };

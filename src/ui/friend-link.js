@@ -12,7 +12,7 @@ import { say, today, user } from './state.js';
 export const link = computed(() => settings.value.friend ?? null);
 export const needLogin = signal(false);
 const received = signal(null), again = signal(0);
-let session = 0, api = null, leaving = null;
+let session = 0, api = null, leaving = null, pendingBrag = null;
 
 // 다른 탭에서 계정이나 번호가 바뀌면 이전 요청의 결과를 쓰지 않는다.
 const scope = () => ({ session, uid: user.value?.uid, code: link.value?.code });
@@ -53,7 +53,7 @@ export async function login() {
 }
 export async function forget() {
   session++;
-  received.value = null; api = null; leaving = null; tried.clear(); needLogin.value = false;
+  received.value = null; api = null; leaving = null; pendingBrag = null; tried.clear(); needLogin.value = false;
   if (door.works()) { remember(null); await door.out().catch(() => {}); }
 }
 
@@ -74,15 +74,18 @@ function heard(s, b) {
   }
   received.value = { scope: s, data: b };
   if (b?.members) remember(s, b);
+  if (b?.live) sendBrag();
 }
-const cut = () => { saveSettings({ friend: null }); received.value = null; tried.clear(); remember(null); };
+const cut = () => { pendingBrag = null; saveSettings({ friend: null }); received.value = null; tried.clear(); remember(null); };
 
 // 내 기록과 게시판을 견주어 모자란 소식을 올리고, 지운 기록의 소식은 내린다.
 const tried = new Map();
+export function canSync() {
+  return !current(leaving) && !!link.value?.on && !!board.value?.live && !!api && W.settled();
+}
 export function sync(now = Date.now()) {
-  const b = board.value, st = status.value, uid = user.value?.uid;
-  if (current(leaving) || !link.value?.on || !b?.live || !api || !st.ready || !st.online) return;
-  if (!st.newsReady || st.unsynced || st.queued || st.pending || st.error || st.writeError || Object.keys(conflicts.value).length) return;
+  if (!canSync()) return;
+  const b = board.value, uid = user.value.uid;
   const args = { have: b.news, uid, since: b.since, today: today.value };
   const want = wantedNews({ ...args, days: days.value, catalog: catalog.value, overItems: (day, date, posted) => W.overItems(day, date, posted, now) });
   const { put, del } = newsDiff({ ...args, want }), code = link.value.code;
@@ -105,15 +108,39 @@ export async function cheer() {
   }
 }
 
-// 별 넷부터 뽑으면 자랑한다. 하루 한 장이라 더 좋은 라니가 나왔을 때만 바꾼다. 못 보내도 뽑은 것은 그대로다.
+// 서버 확인을 기다리는 동안에도 오늘 가장 좋은 한 마리만 기억한다.
 export function brag(id, better) {
-  const s = scope(), b = board.value, old = b?.news?.[`${today.value}_pull_${s.uid}`]?.rani;
-  if (!current(s) || !link.value?.on || !b?.live || !api || current(leaving) || (old && !better(old))) return;
-  api.put(s.code, { uid: s.uid, kind: 'pull', date: today.value, rani: id }).catch(() => {});
+  const s = scope(), date = today.value;
+  if (!current(s) || !link.value?.on || current(leaving)) return;
+  if (current(pendingBrag) && pendingBrag.date === date) {
+    if (!better(pendingBrag.id)) return;
+    Object.assign(pendingBrag, { id, better });
+  } else pendingBrag = { ...s, date, id, better };
+  sendBrag();
+}
+async function sendBrag() {
+  const job = pendingBrag;
+  if (!job) return;
+  if (!current(job) || !link.value?.on || current(leaving) || job.date !== today.value) { pendingBrag = null; return; }
+  const b = board.value;
+  if (!status.value.linkReady || !b?.live || !api || job.sending) return;
+  const { code, uid, date, id } = job, old = b.news[`${date}_pull_${uid}`]?.rani;
+  if (old && !job.better(old)) { pendingBrag = null; return; }
+  if (job.sent === id) return;
+  job.sending = true;
+  try {
+    await api.put(code, { uid, kind: 'pull', date, rani: id });
+    job.sent = id;
+  } catch {
+    // 거절 뒤에 돌아오는 옛 목록을 보고 같은 쓰기를 반복하지 않는다.
+    if (job === pendingBrag && job.id === id) pendingBrag = null;
+  }
+  job.sending = false;
+  if (job === pendingBrag && job.id !== id) sendBrag();
 }
 export async function setGoal(n) {
   const s = scope(), b = board.value;
-  if (!current(s) || !link.value?.on || !b?.live || !api || current(leaving)) { say('인터넷이 연결되면 바꿀 수 있어요'); return; }
+  if (!current(s) || !link.value?.on || !status.value.linkReady || !b?.live || !api || current(leaving)) { say('인터넷이 연결되면 바꿀 수 있어요'); return; }
   try { await api.setGoal(s.code, b, n); } catch { if (current(s)) say('바꾸지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); }
 }
 // 기한이 지난 번호도 그 전에 친구가 수락했을 수 있다.
@@ -174,6 +201,7 @@ export async function accept(code, host, name) {
 export async function leave(code = link.value?.code) {
   if (!link.value?.on || link.value.code !== code || current(leaving)) return;
   const s = leaving = scope();
+  pendingBrag = null;
   try {
     const a = await open(s);
     if (!current(s) || !link.value.on) return;
@@ -190,6 +218,7 @@ export async function leave(code = link.value?.code) {
 export function watchLink() {
   const s = scope();
   api = null; received.value = null; tried.clear();
+  if (!current(pendingBrag) || !link.value?.on) pendingBrag = null;
   if (!s.code || !current(s)) return;
   const old = link.value.on && recall(s);
   if (old) received.value = { scope: s, data: old };
