@@ -1,5 +1,6 @@
 import { countsStrength, isDone, isTimeSet } from './workout.js';
 import { addDays, isDateKey, todayKey } from './dates.js';
+import { pairCount } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
 // 무게나 세트 수로 더 주지 않는다. 많이 할수록 이득이면 무리하게 되기 때문이다. 하루에 받을 수 있는 장수가 정해져 있다.
@@ -101,13 +102,13 @@ export function careOf(day) {
   return { workout: sets >= WORK_SETS, cardio: sec >= CARDIO_MIN * 60 || km >= CARDIO_KM, protein: meals >= MEALS, sets, min: Math.floor(sec / 60), km, meals };
 }
 export const payOf = care => Object.entries(PAY).reduce((n, [k, v]) => n + (care[k] ? v : 0), 0);
-// 남은 뽑기권 = 시작 선물 + 뽑기가 생긴 날부터 한 것 - 뽑은 횟수. 따로 적어 두지 않으므로 기록과 어긋나지 않는다.
+// 남은 뽑기권 = 시작 선물 + 뽑기가 생긴 날부터 한 것 + 친구와 함께 받은 것 - 뽑은 횟수. 따로 적어 두지 않으므로 기록과 어긋나지 않는다.
 export const eligibleDate = (date, today, since = SINCE) => date >= since && date <= today;
 export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
   let n = GIFT + (game.gift ?? 0) - game.pulls.length;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
-  return Math.max(0, n);
+  return Math.max(0, n + pairCount(game.pair, date => (days[date]?.items ?? []).some(it => it.sets.some(isDone)), today));
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.
 export const canCheck = (date, today) => date === today || date === addDays(today, -1);
@@ -172,7 +173,8 @@ export function readGame(settings) {
     if (number !== ++numbered) damaged = true;
     pulls.push(result);
   }
+  const pair = Object.fromEntries(Object.entries(settings).filter(([k]) => k.startsWith('pair_')));
   const lead = settings.lead && pulls.some(p => p.id === settings.lead) ? settings.lead : null;
   return { pulls, lead, gift: damaged ? 0 : settings.gift ?? 0,
-    ...(numbered && { numbered }), ...(damaged && { damaged: true }) };
+    ...(numbered && { numbered }), ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
 }

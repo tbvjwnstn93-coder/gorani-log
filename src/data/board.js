@@ -62,6 +62,8 @@ export function openBoard({ fb, db, uid }, now = () => Date.now()) {
       }, error);
       return () => { dead = true; shut(); stopHead(); };
     },
+    // 한 주 목표만 바꾼다. 규칙이 다른 칸은 못 바꾸게 막는다.
+    setGoal: (code, { members, names, since }, goal) => soon(fb.setDoc(board(code), { members, names, since, goal })),
     put: (code, n) => fb.setDoc(news(code, newsId(n)), n),
     del: (code, id) => fb.deleteDoc(news(code, id)),
     // 끊기: 소식과 게시판을 함께 지운다. 상대 앱에서도 바로 끊긴다.

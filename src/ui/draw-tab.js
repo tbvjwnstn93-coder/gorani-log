@@ -7,6 +7,8 @@ import { buzz, closeSheet, hush, openSheet, say, toast, today, user } from './st
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { josa, skyOf } from './field-tab.js';
+import { brag } from './friend-link.js';
+import { PairRules } from './pair.js';
 
 // 뽑은 기록을 서버에서 다 받기 전에는 몇 장 남았는지 알 수 없으므로 0장으로 둔다.
 const known = computed(() => status.value.ready && status.value.meta);
@@ -54,8 +56,8 @@ export function OddsSheet() {
     <dl class="facts"><div><dt><${Stars} n=${5} /></dt><dd>${RATE[5] * 100}%</dd></div><div><dt><${Stars} n=${4} /></dt><dd>${RATE[4] * 100}%</dd></div><div><dt><${Stars} n=${3} /></dt><dd>${Math.round((1 - RATE[5] - RATE[4]) * 100)}%</dd></div></dl>
     <ul class="rules"><li>${SOFT}번 안에 별 넷 이상, ${HARD}번 안에 별 다섯이 꼭 나와요.</li><li>별 다섯의 절반은 이달의 라니예요. 아니었으면 다음 별 다섯은 꼭 이달의 라니예요.</li><li>같은 라니가 또 나오면 돌파해요. 세 번까지 할 수 있어요.</li><li>처음 ${GIFT}장은 선물이고, 그 안에 별 다섯이 하나 꼭 있어요.</li></ul>
     <h3 class="list-title">뽑기권 받는 법</h3>
-    <dl class="facts"><div><dt>운동 (준비세트 제외 ${WORK_SETS}세트)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (${CARDIO_MIN}분 또는 ${CARDIO_KM}km)</dt><dd>${PAY.cardio}장</dd></div><div><dt>단백질 (20g쯤씩 ${MEALS}번)</dt><dd>${PAY.protein}장</dd></div></dl>
-    <p class="quiet">하루에 ${DAY_MAX}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요. 깜빡한 유산소와 단백질은 다음 날까지 적을 수 있어요.</p>
+    <dl class="facts"><div><dt>운동 (준비세트 제외 ${WORK_SETS}세트)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (${CARDIO_MIN}분 또는 ${CARDIO_KM}km)</dt><dd>${PAY.cardio}장</dd></div><div><dt>단백질 (20g쯤씩 ${MEALS}번)</dt><dd>${PAY.protein}장</dd></div><${PairRules} /></dl>
+    <p class="quiet">내 기록으로는 하루에 ${DAY_MAX}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요. 깜빡한 유산소와 단백질은 다음 날까지 적을 수 있어요.</p>
     <p class="quiet">여러 기기에서 같은 뽑기권을 열면 한 번만 반영돼요. 날짜가 다르면 먼저 연 날의 결과가 남아요.</p>
   <//>`;
 }
@@ -78,6 +80,8 @@ export function pull(times) {
   // 연출 중에 앱을 꺼도 잃어버리지 않게 먼저 저장한다.
   saveSettings(patch);
   const list = got.map(p => { have[p.id] = (have[p.id] ?? 0) + 1; return { ...rani(p.id), copy: have[p.id] }; });
+  const best = list.filter(r => r.star >= 4).sort((a, b) => b.star - a.star)[0];
+  if (best) brag(best.id, old => (rani(old)?.star ?? 0) < best.star);
   const queue = times === 1 ? list : list.filter(r => r.star === 5 || (r.star === 4 && r.copy === 1)).sort((a, b) => a.star - b.star);
   stage.value = { got: [...list].sort((a, b) => b.star - a.star), best: Math.max(...list.map(r => r.star)), queue, step: 'bush' };
 }

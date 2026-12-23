@@ -1,5 +1,5 @@
 import { signal } from '../../vendor/preact.js';
-import { settings } from '../data/store.js';
+import { settings, status } from '../data/store.js';
 import { todayKey } from '../lib/dates.js';
 import { josa } from '../lib/friend.js';
 import { isDone } from '../lib/workout.js';
@@ -10,7 +10,7 @@ const OPEN = 3 * 3600e3, over = signal(0);
 export const nudge = () => { over.value++; };
 
 export const W = {
-  prefix: 'gorani-log', host: false, beat: over,
+  prefix: 'gorani-log', settled: () => !!status.value.linkReady, host: false, beat: over,
   pic: 'ssuk', picBoth: 'ssuk-yay', picMe: 'gorani',
   cheerIn: '떡', cheerOut: '당근', cheerInSub: '먹고 오늘도 운동하라니',
   visitIn: () => '밭에 놀러 왔어요', visitOut: () => `${josa(settings.value.gorani, '이', '가')} 친구 체육관에 놀러 갔어요`,

@@ -15,6 +15,7 @@ import { MoreTab } from './ui/more.js';
 import { Sheets } from './ui/sheets.js';
 import { Pad } from './ui/pad.js';
 import { stopRest, TimerBar } from './ui/timer.js';
+import { PairTickets } from './ui/pair.js';
 import { FriendLink, forget } from './ui/friend-link.js';
 
 const online = signal(navigator.onLine);
@@ -42,7 +43,7 @@ function App() {
       <${TimerBar} /><${RunBar} />
       <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} />${id === 'draw' && tab.value !== 'draw' && tickets() > 0 && html`<i class="badge">${Math.min(99, tickets())}</i>`}</span>${tabName(id, label)}</button>`)}</nav>
     </div>
-    <${Pad} /><${Sheets} /><${PullStage} /><${FriendLink} /><${Toast} />`;
+    <${Pad} /><${Sheets} /><${PullStage} /><${FriendLink} /><${PairTickets} /><${Toast} />`;
 }
 
 function NetNote() {

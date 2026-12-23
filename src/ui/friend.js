@@ -3,18 +3,22 @@ import { NICK_MAX, josa, partWords, readCode, showCode } from '../lib/friend.js'
 import { longDate } from '../lib/dates.js';
 import { accept, board, cancel, cheer, invite, leave, link, login, needLogin, peek, view } from './friend-link.js';
 import { W } from './friend-words.js';
+import { GoalRow, PairWeek } from './pair.js';
+import { PAIR_MAX } from '../lib/pair.js';
+import { rani } from '../lib/gacha.js';
 import { openSheet, say } from './state.js';
 import { Icon } from './icons.js';
 import { Field, Sheet, SureButton, cx } from './bits.js';
 
 // 친구 소식 카드와 '친구와 잇기' 창. 두 앱에 같은 파일이 있다.
-const Pic = ({ name, size = 58 }) => html`<img src=${`assets/friend/${name}.webp`} width=${size} height=${size} alt="" decoding="async" />`;
+const Pic = ({ name, size = 58 }) => html`<img src=${`assets/${name.startsWith('rani-') ? 'stickers' : 'friend'}/${name}.webp`} width=${size} height=${size} alt="" decoding="async" />`;
 
 // 카드에 쓸 말. '며칠째 쉬었다' 같은 말은 하지 않는다.
 export function cardWords(v) {
-  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '';
-  if (v.theirs && v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${also}` };
-  if (v.theirs) return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: v.cheered ? `${W.visitIn()}. ${W.cheerIn}도 왔어요.` : W.visitIn() };
+  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '', paid = v.week?.both.length ?? PAIR_MAX, r = v.brag && rani(v.brag);
+  if (v.theirs && v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${paid <= PAIR_MAX ? ' 뽑기권도 1장씩!' : also}` };
+  if (v.theirs) return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: paid < PAIR_MAX ? '나도 오늘 하면 둘 다 뽑기권 1장 더' : v.cheered ? `${W.visitIn()}. ${W.cheerIn}도 왔어요.` : W.visitIn() };
+  if (r) return { pic: `rani-${r.id}`, title: `${josa(v.name, '이', '가')} ${josa(r.name, '을', '를')} 뽑았어요`, sub: `${'★'.repeat(r.star)}${also}` };
   if (v.cheered) return { pic: W.pic, title: `${josa(v.name, '이', '가')} ${josa(W.cheerIn, '을', '를')} 보냈어요`, sub: W.cheerInSub };
   if (v.me) return { pic: W.pic, title: '소식을 보냈어요', sub: W.visitOut() };
   return { pic: W.pic, title: `${v.name} 소식을 기다리는 중`, sub: v.before ? `어제는 ${partWords(v.before)} 했어요` : '운동하면 여기에 떠요' };
@@ -32,13 +36,14 @@ export function FriendCard() {
     <button class="friend-open" aria-label="친구와 잇기 열기" onClick=${() => openSheet('friend')}><${Pic} name=${w.pic} /></button>
     <span key=${w.title}><b>${w.title}</b><small>${w.sub}</small></span>
     <button class="btn small" disabled=${v.sent} aria-label=${v.sent ? `오늘 ${josa(W.cheerOut, '을', '를')} 보냈어요` : `${v.name}에게 ${W.cheerOut} 보내기`} onClick=${cheer}>${v.sent ? html`<${Icon} name="check" size=${16} /> 보냄` : `${W.cheerOut} 보내기`}</button>
+    <${PairWeek} v=${v} />
   </section>`;
 }
 
 export const friendSub = () => (!link.value ? W.rowSub : !link.value.on ? '초대 번호를 만들어 뒀어요' : view.value ? `${josa(view.value.name, '과', '와')} 이어져 있어요` : '이어져 있어요');
 
 const Seen = () => html`<div class="friend-seen">
-  <div><h3>서로 보여요</h3><ul><li>운동한 날짜와 부위</li><li>유산소를 했는지</li><li>보낸 떡과 당근</li><li>여기서 정한 별명</li></ul></div>
+  <div><h3>서로 보여요</h3><ul><li>운동한 날짜와 부위</li><li>유산소를 했는지</li><li>보낸 떡과 당근</li><li>별 넷부터 뽑은 라니</li><li>여기서 정한 별명</li></ul></div>
   <div><h3>안 보내요</h3><ul><li>무게, 횟수, 세트 수</li><li>종목 이름, 메모</li><li>헬스장</li><li>몸무게, 사진, 먹은 것</li><li>메일 주소</li></ul></div>
 </div>`;
 
@@ -68,6 +73,7 @@ export function FriendSheet() {
     <div class="friend-pair"><figure><${Pic} name=${W.picMe} size=${96} /><figcaption>${v?.mine ?? '나'}</figcaption></figure><figure><${Pic} name=${W.pic} size=${96} /><figcaption>${v?.name ?? '친구'}</figcaption></figure></div>
     ${board.value?.error && html`<p class="note-box">지금은 소식을 못 불러왔어요. 내 기록은 그대로 저장되고 있어요.</p>`}
     <p class="quiet">운동을 마치면 소식이 가고, 앱을 열 때 서로의 소식이 보여요. 떡과 당근은 하루에 한 번씩 보낼 수 있어요.</p>
+    <${GoalRow} />
     <${Seen} />
     ${oops}<${SureButton} key=${`leave-${l.code}`} ask="한 번 더 누르면 끊어요" onSure=${run(() => leave(l.code))}>${busy ? '끊는 중' : '연결 끊기'}<//>
     <p class="quiet">끊으면 게시판의 소식이 모두 지워져요. 두 사람의 운동 기록은 그대로예요.</p>

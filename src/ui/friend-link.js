@@ -105,6 +105,17 @@ export async function cheer() {
   }
 }
 
+// 별 넷부터 뽑으면 자랑한다. 하루 한 장이라 더 좋은 라니가 나왔을 때만 바꾼다. 못 보내도 뽑은 것은 그대로다.
+export function brag(id, better) {
+  const s = scope(), b = board.value, old = b?.news?.[`${today.value}_pull_${s.uid}`]?.rani;
+  if (!current(s) || !link.value?.on || !b?.live || !api || current(leaving) || (old && !better(old))) return;
+  api.put(s.code, { uid: s.uid, kind: 'pull', date: today.value, rani: id }).catch(() => {});
+}
+export async function setGoal(n) {
+  const s = scope(), b = board.value;
+  if (!current(s) || !link.value?.on || !b?.live || !api || current(leaving)) { say('인터넷이 연결되면 바꿀 수 있어요'); return; }
+  try { await api.setGoal(s.code, b, n); } catch { if (current(s)) say('바꾸지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); }
+}
 // 기한이 지난 번호도 그 전에 친구가 수락했을 수 있다.
 function available(s) {
   check(s);
