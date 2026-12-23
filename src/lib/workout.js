@@ -21,7 +21,10 @@ export const newKey = () => `${Date.now().toString(36)}${(seq++ % 1296).toString
 export const emptyDay = date => ({ date, gym: null, memo: '', items: [] });
 
 export const isDone = s => !!s.ok;
-export const counts = s => isDone(s) && setType(s) !== 'warmup';      // 주간 세트에 넣는 세트
+// 빈 유산소 칸과 예전 기록의 거리만 있는 칸도 시간형으로 유지한다.
+export const isTimeSet = s => s?.sec !== undefined || s?.km !== undefined;
+export const counts = s => isDone(s) && setType(s) !== 'warmup';      // 부위별 운동한 날에 포함
+export const countsStrength = s => counts(s) && !isTimeSet(s);
 export const competes = s => isDone(s) && ['work', 'drop'].includes(setType(s)); // 기록 비교에 쓰는 세트
 
 export const doneSets = day => (day?.items ?? []).flatMap(it => it.sets.filter(isDone));
@@ -32,19 +35,20 @@ export const isVoid = day => isBlank(day) && !day?.gym && !day?.protein?.length;
 
 // 오늘 요약: 종목, 세트, 볼륨(kg), 걸린 시간(분). 시간으로 적는 유산소는 세트로 세지 않는다.
 export function dayStats(day) {
-  let sets = 0, volume = 0, exercises = 0, minutes = 0;
+  let sets = 0, volume = 0, exercises = 0, sec = 0, km = 0;
   const at = [];
   for (const it of day?.items ?? []) {
     const done = it.sets.filter(isDone);
     if (done.length) exercises++;
     for (const s of done) {
-      if (s.sec) { minutes += s.sec / 60; }
-      if (counts(s) && s.sec === undefined) sets++;
+      if (s.sec) sec += s.sec;
+      if (s.km) km += s.km;
+      if (countsStrength(s)) sets++;
       if (s.w && s.r) volume += toKg(s.w, s.u) * s.r;
       if (s.at) at.push(s.at);
     }
   }
-  return { exercises, sets, volume: Math.round(volume), minutes: Math.round(minutes), span: spanMinutes(at) };
+  return { exercises, sets, volume: Math.round(volume), minutes: Math.round(sec / 60), sec, km, span: spanMinutes(at) };
 }
 
 // 세트를 마친 시각들로 운동 시간을 잰다.
@@ -77,8 +81,8 @@ export function dayMuscles(day, catalog) {
 
 // 지난번 세트를 그대로 채워 둔 새 세트. RIR은 그날 느낌이라 비워 둔다.
 export function planSet(prev, ex = {}) {
-  if (!prev) return ex.mode === 'time' ? { sec: null, km: null, ok: 0 } : { ...(ex.basis === 'body' ? { w: null } : {}), r: null, rir: null, ...(ex.unit === 'lb' ? { u: 'lb' } : {}), ok: 0 };
-  if (prev.sec != null || prev.km != null) return { sec: prev.sec ?? null, km: prev.km ?? null, ok: 0 };
+  if (ex.mode === 'time' || isTimeSet(prev)) return { sec: prev?.sec ?? null, km: prev?.km ?? null, ok: 0 };
+  if (!prev) return { ...(ex.basis === 'body' ? { w: null } : {}), r: null, rir: null, ...(ex.unit === 'lb' ? { u: 'lb' } : {}), ok: 0 };
   return {
     ...(prev.w === undefined ? {} : { w: prev.w }), r: prev.r ?? null, rir: null, ok: 0,
     ...(prev.u === 'lb' ? { u: 'lb' } : {}),
@@ -110,7 +114,7 @@ export function changeWeight(sets, i, w) {
 // 세트를 마친다. 뒤에 비어 있는 세트는 방금 한 것으로 채운다. 다음에 할 세트 번호를 돌려준다(없으면 -1).
 export function finishSet(sets, i, { rir = null, at } = {}) {
   const s = sets[i];
-  Object.assign(s, { ok: 1 }, s.sec !== undefined ? {} : { rir }, at ? { at } : {});
+  Object.assign(s, { ok: 1 }, isTimeSet(s) ? {} : { rir }, at ? { at } : {});
   for (const n of sets.slice(i + 1)) if (!isDone(n) && setType(n) === setType(s)) {
     if (n.w === undefined && s.w !== undefined) n.w = s.w;
     if (n.r === null) n.r = s.r;

@@ -3,7 +3,7 @@ import { catalog, days, history, records, routines, settings, saveSettings, save
 import { addDays, agoText, durationText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
 import { bests, e1rm } from '../lib/history.js';
 import { recordSummary } from '../lib/records.js';
-import { setText, shareText } from '../lib/share-text.js';
+import { setText, shareText, timeText } from '../lib/share-text.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
 import { dayMuscles, dayStats, hasWorkout, isDone, newKey, competes } from '../lib/workout.js';
 import { num, toKg } from '../lib/units.js';
@@ -12,7 +12,7 @@ import { STAGES, goranis, unlockedAt } from '../lib/field.js';
 import * as A from './actions.js';
 import { closeAll, closeSheet, date, goDay, openSheet, say, sheets, tab, today } from './state.js';
 import { Icon } from './icons.js';
-import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js';
+import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, Toggle, cx } from './bits.js';
 import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
 import { weeklySets } from '../lib/weekly.js';
@@ -194,6 +194,7 @@ const canShare = matchMedia('(pointer: coarse)').matches && !!navigator.share;
 function SummarySheet() {
   const key = date.value, day = days.value[key];
   const [open, setOpen] = useState(false), [name, setName] = useState(null);
+  const [sharedMemo, setSharedMemo] = useState(null);
   if (!day) return null;
   const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {};
   const risen = recordSummary(rec);
@@ -201,7 +202,8 @@ function SummarySheet() {
   const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length;
   const gifts = isToday ? unlockedAt(nth) : [];
   const undone = day.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
-  const text = shareText(day, catalog.value, rec), many = goranis(s.volume);
+  const includeDayMemo = !!day.memo?.trim() && sharedMemo === day.memo;
+  const text = shareText(day, catalog.value, rec, { includeDayMemo }), many = goranis(s.volume);
   const copy = async () => { const ok = await copyText(text); say(ok ? '복사했어요. 카톡에 붙여 넣으면 돼요.' : '복사하지 못했어요. 아래 글을 길게 눌러 복사해 주세요.'); if (!ok) setOpen(true); };
   const send = async () => { if (!canShare) { copy(); return; } try { await navigator.share({ text }); } catch (e) { if (e?.name !== 'AbortError') copy(); } };
   return html`<${Sheet} full title=${isToday ? '오늘 운동' : longDate(key)}>
@@ -209,13 +211,14 @@ function SummarySheet() {
       <${Sticker} name=${risen.length ? 'cheer' : 'done'} size=${172} />
       <h1>${risen.length ? `${risen.length}종목 신기록, 꽤액!` : isToday ? '오늘도 해내다니!' : '이날의 운동'}</h1>
       <p class="sum-sub">${nth}번째 운동 날${s.span ? `, ${durationText(s.span)}` : ''}</p>
-      <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m}${x.m === '유산소' && s.minutes ? html` <b>${durationText(s.minutes)}</b>` : x.sets ? html` <b>${x.sets}</b>` : ''}</span>`)}</div>
+      <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m}${x.m === '유산소' ? html` <b>${timeText(s)}</b>` : x.sets ? html` <b>${x.sets}</b>` : ''}</span>`)}</div>
       ${s.volume > 0 && html`<p class="sum-total">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${many > 1 ? html`, 고라니 <b>${many.toLocaleString()}마리</b>를 들었어요` : '을 들었어요'}</p>`}
     </div>
     <${Earned} day=${day} />
     ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.kind + g.at}><${Sticker} name=${g.kind === 'hurdle' ? `hurdle-${g.id}` : `stage-${STAGES.findIndex(x => x.at === g.at)}`} size=${64} /><span>${g.kind === 'hurdle' ? html`<b>${josa(g.name, '을', '를')}</b> 뛰어넘었어요` : html`<b>${josa(g.name, '이', '가')}</b> 됐어요`}</span></p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'field'; }}>밭에 가 보기</button></div>`}
     ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">신기록</b><span>${catalog.value[r.ex]?.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 세트 수와 보내는 글에는 안 들어가요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}
+    ${day.memo?.trim() && html`<${Toggle} label="공유 글에 하루 메모 포함" help="가져온 메모에 운동 장소가 있을 수 있어요" checked=${includeDayMemo} onChange=${v => { setSharedMemo(v ? day.memo : null); if (v) setOpen(true); }} />`}
     <button class="btn primary wide" onClick=${send}><${Icon} name=${canShare ? 'share' : 'copy'} /> ${canShare ? '운동 기록 보내기' : '운동 기록 글로 복사'}</button>
     <button class="btn wide" onClick=${() => setOpen(!open)}>${open ? '글 접기' : '보낼 글 미리 보기'}</button>
     ${open && html`<pre class="export" tabindex="0">${text}</pre>`}

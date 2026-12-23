@@ -147,8 +147,9 @@ export function logCardio(key, ex, sec) {
   updateDay(key, d => {
     const done = { sec, km: null, ok: 1, ...(key === today.value && { at: Date.now() }) }, it = d.items.find(x => x.ex === mine.id);
     if (!it) { d.items.push({ k: newKey(), ex: mine.id, sets: [done] }); return; }
-    const i = it.sets.findIndex(s => !isDone(s));
-    if (i >= 0) it.sets[i] = done; else it.sets.push(done);
+    // 아직 완료하지 않은 거리나 시간을 덮어쓰지 않는다.
+    const empty = it.sets.find(s => !isDone(s) && s.sec == null && s.km == null && s.w === undefined && s.r == null);
+    if (empty) Object.assign(empty, done); else it.sets.push(done);
   });
 }
 

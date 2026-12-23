@@ -2,7 +2,8 @@ import { html, useEffect, useMemo, useRef, useState } from '../../vendor/preact.
 import { days, catalog, history, records, routines, settings } from '../data/store.js';
 import { addDays, agoText, daysBetween, dow, longDate, monthOf, dayOf, durationText, shortDate, shortDateDow } from '../lib/dates.js';
 import { judge, lastRecord, target } from '../lib/history.js';
-import { dayMuscles, dayStats, hasWorkout, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
+import { dayMuscles, dayStats, hasWorkout, isDone, isTimeSet, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
+import { timeText } from '../lib/share-text.js';
 import { basisShort, toneOf } from '../lib/muscles.js';
 import { kgHint, num, platesPerSide, platesText, stepWeight } from '../lib/units.js';
 import * as A from './actions.js';
@@ -18,10 +19,11 @@ export const gymShort = id => gymOf(id)?.short || gymOf(id)?.name || '';
 export function LogTab() {
   const key = date.value, day = days.value[key];
   const items = day?.items ?? [], lifting = items.some(it => catalog.value[it.ex]?.mode !== 'time');
+  const next = active.value ? -1 : items.findIndex(it => it.sets.some(s => !isDone(s)));
   return html`<div class="log">
     <${DayHead} day=${day} />
     <${CareStrip} />
-    ${items.length > 0 && html`<div class="exercises">${items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} n=${n} day=${day} />`)}</div>`}
+    ${items.length > 0 && html`<div class="exercises">${items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} next=${n + 1 === next ? items[next] : null} day=${day} />`)}</div>`}
     ${lifting ? html`
       <div class="log-actions">
         <button class="btn primary" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 추가</button>
@@ -45,7 +47,7 @@ function DayHead({ day }) {
     </div>
     <div class="day-meta">
       <button class=${cx('gym', !day?.gym && 'unset')} onClick=${() => openSheet('gym')}><${Icon} name="pin" size=${18} /> ${gymOf(day?.gym)?.name ?? '헬스장 고르기'}</button>
-      ${s.exercises > 0 && html`<p>${[s.sets && `${s.sets}세트${s.span ? ` (${durationText(s.span)})` : ''}`, s.minutes && `유산소 ${durationText(s.minutes)}`].filter(Boolean).join(', ')}</p>`}
+      ${s.exercises > 0 && html`<p>${[s.sets && `${s.sets}세트${s.span ? ` (${durationText(s.span)})` : ''}`, (s.sec || s.km) && `유산소 ${timeText(s)}`].filter(Boolean).join(', ')}</p>`}
     </div>
   </header>`;
 }
@@ -81,7 +83,7 @@ function EmptyDay({ after }) {
 
 // ── 종목 한 칸 ──────────────────────────────────
 
-function ExerciseCard({ it, n, day }) {
+function ExerciseCard({ it, next, day }) {
   const ex = catalog.value[it.ex] ?? { id: it.ex, name: '지워진 종목', m: '유산소' };
   const last = useMemo(() => lastRecord(history.value, it.ex, day.date, day.gym), [history.value, it.ex, day.date, day.gym]);
   const on = active.value?.k === it.k ? active.value.i : null;
@@ -101,28 +103,26 @@ function ExerciseCard({ it, n, day }) {
       <li><button class="piece add" aria-label=${`${ex.name} 세트 추가`} onClick=${() => A.addSet(it.k)}><${Icon} name="plus" /></button></li>
     </ol>
     ${on != null && it.sets[on] && html`<${SetPanel} it=${it} i=${on} ex=${ex} day=${day} card=${card} />`}
-    ${on == null && !left && it.sets.length > 0 && html`<${NextUp} day=${day} n=${n} />`}
+    ${next && html`<${NextUp} next=${next} />`}
   </section>`;
 }
 
-// 다 한 종목 아래에는 다음에 할 종목을 바로 이어 준다.
-function NextUp({ day, n }) {
-  const next = day.items.slice(n + 1).find(x => x.sets.some(s => !isDone(s)));
-  if (!next || active.value || day.items.slice(0, n).some(x => x.sets.some(s => !isDone(s)))) return null;
+// 첫 미완료 종목 바로 앞에 한 번만 표시한다.
+function NextUp({ next }) {
   const i = next.sets.findIndex(s => !isDone(s));
   return html`<button class="next-up" onClick=${() => { active.value = { k: next.k, i }; document.getElementById(`ex-${next.k}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>다음: ${catalog.value[next.ex]?.name}</button>`;
 }
 
-const load = s => (s.sec !== undefined ? (s.sec ? `${num(s.sec / 60, 1)}분` : '') : s.w === undefined ? '' : s.w === null ? '맨몸' : num(s.w));
-const reps = s => (s.sec !== undefined ? (s.km ? `${num(s.km)}km` : '') : s.r ? `${s.r}회` : '');
+const load = s => (isTimeSet(s) ? (s.sec ? `${num(s.sec / 60, 1)}분` : '') : s.w === undefined ? '' : s.w === null ? '맨몸' : num(s.w));
+const reps = s => (isTimeSet(s) ? (s.km ? `${num(s.km)}km` : '') : s.r ? `${s.r}회` : '');
 
 function Piece({ s, i, ex, prev, on, rec, onTap }) {
-  const done = isDone(s), kind = setType(s), time = s.sec !== undefined;
+  const done = isDone(s), kind = setType(s), time = isTimeSet(s);
   const words = `${i + 1}세트, ${load(s) || (time ? '시간 없음' : '무게 없음')}${typeof s.w === 'number' ? (s.u ?? 'kg') : ''} ${reps(s)}${s.rir != null ? `, RIR ${num(s.rir)}` : ''}${done ? ', 완료' : ''}${rec ? ', 신기록' : ''}`;
   return html`<li><button class=${cx('piece', done ? 'eaten' : 'seed', on && 'on', kind !== 'work' && kind)} aria-label=${words} aria-pressed=${on} onClick=${onTap}>
     <span class="load">${load(s) || (time ? '시간' : '무게')}${typeof s.w === 'number' && html`<small>${s.u ?? 'kg'}</small>`}</span>
     <span class="reps">${reps(s) || (time ? '' : '횟수')}${done && s.rir != null && html`<em>R${num(s.rir)}</em>`}</span>
-    <span class="was">${prev ? `${load(prev)}${reps(prev) ? (prev.sec !== undefined ? ` ${reps(prev)}` : `×${prev.r}`) : ''}` : kind === 'work' ? '' : ' '}</span>
+    <span class="was">${prev ? `${load(prev)}${reps(prev) ? (isTimeSet(prev) ? ` ${reps(prev)}` : `×${prev.r}`) : ''}` : kind === 'work' ? '' : ' '}</span>
     ${kind !== 'work' && html`<b class="kind">${setTypeShort(s)}</b>`}
     ${rec && html`<b class="risen">꽤액</b>`}
   </button></li>`;
