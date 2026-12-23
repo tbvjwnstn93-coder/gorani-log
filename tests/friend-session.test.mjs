@@ -17,6 +17,7 @@ function setup(t, friend = null) {
   const server = fakeServer(), a = server.as('A'), original = door.open;
   user.value = { uid: 'A' };
   restore({ settings: { friend } });
+  status.value = { ...status.value, linkReady: true }; // 설정을 받은 상태에서 각 동작을 시작한다.
   door.open = async () => a;
   const watch = async () => { const stop = watchLink(); if (stop) t.after(stop); await tick(); };
   t.after(async () => {
@@ -170,4 +171,15 @@ test('초대 기한 전에 수락된 게시판은 재시작 후 새 초대로 �
   await watch();
   assert.deepEqual(link.value, active);
   assert.equal(view.value.name, '떡');
+});
+
+test('기기의 예전 설정만으로 초대를 만들거나 연결을 끊지 않는다', async t => {
+  const { server } = setup(t);
+  status.value = { ...status.value, linkReady: false };
+  await assert.rejects(invite('A'), { code: 'offline' });
+  restore({ settings: { friend: active } });
+  server.store.set('boards/' + code, head());
+  await assert.rejects(leave(), { code: 'offline' });
+  assert.deepEqual(link.value, active);
+  assert.deepEqual(server.log, []);
 });

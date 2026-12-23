@@ -6,7 +6,7 @@ import { disconnect, listen } from '../src/data/cloud.js';
 import { door } from '../src/data/friend-door.js';
 import * as S from '../src/data/store.js';
 import { board, forget, sync, watchLink } from '../src/ui/friend-link.js';
-import { today, user } from '../src/ui/state.js';
+import { hush, today, user } from '../src/ui/state.js';
 import { makeBackup, mergePlan, readBundle } from '../src/lib/bundle.js';
 import { pullKey } from '../src/lib/gacha.js';
 
@@ -34,7 +34,7 @@ function device() {
   };
 }
 
-test.afterEach(() => { disconnect(); S.resetStore(); });
+test.afterEach(() => { hush(); disconnect(); S.resetStore(); });
 
 test('종목이 늦어도 다른 기기에서 올린 소식을 지우지 않고, 서버 확인 뒤 변경을 반영한다', async t => {
   const db = fakeServer(), path = 'boards/' + friend.code, card = path + '/news/' + date + '_done_' + uid;
@@ -115,4 +115,65 @@ test('백업은 친구 번호만 제외하고 운동, 설정과 뽑기 기록을
     const plan = mergePlan({ days: {}, catalog: {}, settings: {}, routines: {} }, back, { overwrite: true });
     assert.deepEqual(plan.settings, keep);
   }
+});
+
+test('재시작 때 예전 게시판이 먼저 사라져도 다른 기기에서 맺은 새 연결을 지우지 않는다', async t => {
+  const db = fakeServer(), client = db.as(uid), newer = { code: 'JKMNQRST', on: 1 };
+  t.mock.method(door, 'open', async () => client);
+  user.value = { uid };
+  t.after(async () => { await forget(); user.value = null; });
+  S.restore({ meta: true, settings: { friend }, days: { [date]: record } });
+  const d = device();
+  d.meta('settings', { friend }, cached);
+  const stop = watchLink();
+  if (stop) t.after(stop);
+  await tick();
+  d.meta('settings', { friend: newer, rest: 90 });
+  assert.deepEqual(S.settings.value.friend, newer);
+  assert.equal(S.status.value.unsynced, 0);
+  assert.equal(S.settings.value.rest, 90);
+  assert.deepEqual(S.days.value[date], record);
+});
+
+test('현재 설정을 받기 전에는 예전 초대를 수락 처리하지 않고 확인 뒤에만 반영한다', async t => {
+  const db = fakeServer(), client = db.as(uid), waiting = { code: friend.code, until: Date.now() + 60000 };
+  db.store.set('boards/' + friend.code, { members: [uid, 'B'], names: { A: 'A', B: 'B' }, since: date });
+  db.store.set('invites/' + friend.code, { by: uid, name: 'A' });
+  t.mock.method(door, 'open', async () => client);
+  user.value = { uid };
+  t.after(async () => { await forget(); user.value = null; });
+  const d = device();
+  d.meta('settings', { friend: waiting }, pending);
+  const stop = watchLink();
+  await tick(); stop?.();
+  assert.deepEqual(S.settings.value.friend, waiting);
+  assert.deepEqual(db.log, []);
+  d.meta('settings', { friend: waiting });
+  const confirmed = watchLink();
+  if (confirmed) t.after(confirmed);
+  await tick();
+  assert.deepEqual(S.settings.value.friend, friend);
+  assert.equal(db.store.has('invites/' + friend.code), false);
+});
+
+test('재연결 중에는 이전 구독에서 온 해제 알림을 무시하고 설정을 받은 뒤 다시 확인한다', async t => {
+  const db = fakeServer(), client = db.as(uid), path = 'boards/' + friend.code;
+  db.store.set(path, { members: [uid, 'B'], names: { A: 'A', B: 'B' }, since: date });
+  t.mock.method(door, 'open', async () => client);
+  user.value = { uid };
+  t.after(async () => { await forget(); user.value = null; });
+  const d = device();
+  d.meta('settings', { friend });
+  const stop = watchLink();
+  await tick();
+  assert.ok(board.value.live);
+  d.meta('settings', null, cached);
+  await client.fb.deleteDoc(client.fb.doc({}, 'boards', friend.code));
+  await tick(); stop();
+  assert.deepEqual(S.settings.value.friend, friend);
+  d.meta('settings', { friend });
+  const resume = watchLink();
+  if (resume) t.after(resume);
+  await tick();
+  assert.equal(S.settings.value.friend, null);
 });

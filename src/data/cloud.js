@@ -75,7 +75,7 @@ export async function signOut() {
 
 export function disconnect() {
   session++;
-  if (status.value.newsReady) status.value = { ...status.value, newsReady: false };
+  if (status.value.newsReady || status.value.linkReady) status.value = { ...status.value, newsReady: false, linkReady: false };
   for (const stop of stops) stop();
   stops = [];
 }
@@ -139,11 +139,11 @@ export function listen(fb, db, uid) {
   // 종목이 늦게 오면 이미 올린 운동까지 없는 것으로 보인다. 이번 연결에서 확인한 세 자료로만 소식을 맞춘다.
   const live = { days: false, catalog: false, settings: false };
   const newsReady = () => live.days && live.catalog && live.settings;
-  status.value = { ...status.value, newsReady: false };
+  status.value = { ...status.value, newsReady: false, linkReady: false };
   const fail = name => e => {
     if (active !== session) return;
     live[name] = false;
-    status.value = { ...status.value, ready: true, error: e?.code ?? String(e), newsReady: newsReady() };
+    status.value = { ...status.value, ready: true, error: e?.code ?? String(e), newsReady: newsReady(), linkReady: live.settings };
   };
   let first = true;
   stops.push(fb.onSnapshot(fb.collection(db, 'users', uid, 'days'), { includeMetadataChanges: true }, snap => {
@@ -159,7 +159,7 @@ export function listen(fb, db, uid) {
     if (changes.length || full) receiveDays(changes, { full, authoritative });
     first = !authoritative;
     live.days = authoritative;
-    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null, newsReady: newsReady() };
+    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null, newsReady: newsReady(), linkReady: live.settings };
   }, fail('days')));
   for (const name of ['catalog', 'routines', 'settings']) {
     // 캐시와 값이 같아도 뽑기와 친구 소식에 필요한 서버 확인 알림을 받는다.
@@ -172,7 +172,10 @@ export function listen(fb, db, uid) {
         const data = snap.data() ?? {};
         receiveMeta(name, name === 'settings' ? data : data.items, { partial: fromCache || (name === 'settings' && !!hasPendingWrites) });
       }
-      if (status.value.newsReady !== newsReady()) status.value = { ...status.value, newsReady: newsReady() };
+      // 게시판이 먼저 응답해도 기기에 남은 옛 번호로 최신 설정을 덮지 않는다.
+      if (status.value.newsReady !== newsReady() || status.value.linkReady !== live.settings) {
+        status.value = { ...status.value, newsReady: newsReady(), linkReady: live.settings };
+      }
     }, fail(name)));
   }
   attachBackend(backend);
