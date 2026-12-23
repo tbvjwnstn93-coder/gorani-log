@@ -17,9 +17,38 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
   Object.assign(key.shadow.camera, { left: -7.4, right: 7.4, top: 7.4, bottom: -7.4, near: 1, far: 26 });
   scene.add(hemi, key);
 
-  let info = first, t = 0, land = null, landLook = '', weather = null, weatherLook = '', hurdle = null, me = null;
+  let dead = false, info = first, t = 0, land = null, landLook = '', weather = null, weatherLook = '', hurdle = null, me = null;
   const signs = buildSigns(), crops = buildCrops(), spot = shade(1.25, 1.1, 0.32); scene.add(signs.group, crops.group, spot);
   const clouds = [[-4.9, 2.75, 1.7, 1], [2.1, 3.7, -4.4, 0.82], [-3.4, 4.35, -0.9, 0.6]].map(([x, y, z, k]) => { const c = makeCloud(k); c.position.set(x, y, z); c.rotation.y = PI / 4; scene.add(c); return { c, x, z }; });
+
+  // ── 풀어놓은 라니 ── 도감 그림을 카메라 쪽으로 세워 둔다. 고라니가 달리는 길과 넘을 것, 표지판은 비워 둔 자리다.
+  const SPOTS = [[1.35, 3.8], [-3.6, 1.35], [-0.85, 3.95], [3.95, 2.05], [-3.75, 3.9]], TALL = 1.62, folk = new Map(), leaf = new T.PlaneGeometry(TALL, TALL);
+  leaf.translate(0, TALL * 0.44, 0); // 그림 속 발이 땅에 닿는 높이
+  let tint = '#ffffff';
+  function gather() {
+    const want = info.friends ?? [];
+    for (const [id, f] of folk) if (!want.includes(id)) { scene.remove(f.m, f.sh); f.m.material.map?.dispose(); f.m.material.dispose(); folk.delete(id); }
+    want.slice(0, SPOTS.length).forEach((id, i) => {
+      let f = folk.get(id);
+      if (!f) {
+        f = { id, m: new T.Mesh(leaf, new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.04, depthWrite: false })), sh: shade(0.6, 0.46, 0.3), hop: 0, seed: i * 1.7 + 0.6 };
+        f.m.visible = false; f.m.renderOrder = 2; folk.set(id, f); scene.add(f.m, f.sh);
+        const img = new Image();
+        img.onload = () => { if (dead || folk.get(id) !== f) return; const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; f.m.material.map = map; f.m.material.needsUpdate = true; f.m.visible = true; f.hop = 1; if (reduced || still) { mill(0); draw(); } };
+        img.src = `assets/stickers/rani-${id}.webp`;
+      }
+      [f.x, f.z] = SPOTS[i]; f.m.material.color.set(tint);
+    });
+  }
+  // 제자리에서 숨 쉬고, 가끔 폴짝 뛰고, 천천히 옆으로 오간다.
+  function mill(dt) {
+    for (const f of folk.values()) {
+      const s = t + f.seed * 3, c = s % 9; if (f.hop > 0) f.hop = Math.max(0, f.hop - dt * 2.4);
+      const walk = Math.sin(s * 0.32) * 0.17, idle = c < 0.5 ? Math.sin((c / 0.5) * PI) * 0.13 : 0, y = Math.max(idle, Math.sin((1 - f.hop) * PI) * 0.4 * (f.hop > 0 ? 1 : 0)), breath = 1 + Math.sin(s * 2.1) * 0.012;
+      f.at = V(f.x + walk, 0, f.z - walk); if (me?.seq && f.hop === 0 && Math.hypot(me.g.position.x - f.at.x, me.g.position.z - f.at.z) < 0.9) f.hop = 1; // 고라니가 지나가면 폴짝 비킨다
+      f.m.position.set(f.at.x, y + 0.02, f.at.z); f.m.quaternion.copy(cam.quaternion); f.m.rotateZ(Math.sin(s * 1.05) * 0.025); f.m.scale.set(2 - breath, breath, 1); f.sh.position.set(f.at.x, 0.016, f.at.z); f.sh.scale.setScalar(1 / (1 + y));
+    }
+  }
 
   function wear() { // 장면을 info에 맞춘다
     const l = lightFor(info.hour), season = seasonOf(info.month), night = l.name === 'night';
@@ -27,6 +56,7 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     for (const { c } of clouds) c.material.emissiveIntensity = night ? 0.02 : 0.28;
     if (landLook !== season) { if (land) scene.remove(land); land = buildLand(season); landLook = season; scene.add(land); }
     if (weatherLook !== season + night) { if (weather) scene.remove(weather.mesh); weather = makeWeather(season, night); weatherLook = season + night; if (weather) scene.add(weather.mesh); }
+    tint = { dawn: '#fff1e2', day: '#ffffff', dusk: '#ffe3cc', night: '#a9b6dc' }[l.name] ?? '#ffffff'; gather();
     signs.paint(info.sets);
     if (hurdle?.id !== info.hurdle) { if (hurdle) scene.remove(hurdle.group, hurdle.sh); hurdle = null; if (info.hurdle) { hurdle = { id: info.hurdle, ...makeHurdle(info.hurdle) }; hurdle.group.position.x = 0.12; hurdle.group.position.z = LANE; hurdle.sh = shade(hurdle.w * 2.6, 3.1, hurdle.lift ? 0.16 : 0.24); hurdle.sh.position.set(0.12, 0.012, LANE); scene.add(hurdle.group, hurdle.sh); } }
     const look = `${info.stage.name}${!!info.xmas}`;
@@ -76,7 +106,7 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     u.yell.visible = !!me.loud; u.head.visible = !me.loud; if (me.loud) { u.neck.rotation.x = -0.12 + Math.sin(t * 46) * 0.035; u.yell.rotation.y = u.head.rotation.y + Math.sin(t * 52) * 0.05; }
     spot.position.set(x, 0.02, z); spot.scale.setScalar(1 / (1 + y * 0.45)); blink(g, t, me.seed);
   }
-  function step(dt) { t += dt; pose(dt); crops.tick(t); hurdle?.tick?.(t); weather?.tick(t); clouds.forEach(({ c, x, z }, i) => { const s = Math.sin(t * 0.09 + i * 2.1) * 0.35; c.position.x = x + s; c.position.z = z - s; }); }
+  function step(dt) { t += dt; pose(dt); mill(dt); crops.tick(t); hurdle?.tick?.(t); weather?.tick(t); clouds.forEach(({ c, x, z }, i) => { const s = Math.sin(t * 0.09 + i * 2.1) * 0.35; c.position.x = x + s; c.position.z = z - s; }); }
 
   // ── 카메라 ──
   const HOME = V(0, 0.3, 0), look = HOME.clone(), lookTo = HOME.clone(), ELEV = 0.66; let zoom = 1, zoomTo = 1, yaw = 0, yawTo = 0, half = 7, vhalf = 7;
@@ -92,6 +122,8 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     if (hurdle) { pt.set(0.12, hurdle.lift ? hurdle.lift - 0.75 : 0, LANE); const h = hurdle.lift ? 1.5 : hurdle.h; if (hitBox(pt, hurdle.w * 2, h, 2.5) != null) return { kind: 'hurdle', id: hurdle.id, top: h, at: pt.clone() }; }
     pt.set(3.72, 0, 3.72); if (hitBox(pt, 0.9, 1.7, 0.9) != null) return { kind: 'sign', id: 'sign', top: 1.7, at: pt.clone() };
     pt.set(-3.75, 0, -3.8); if (hitBox(pt, 1.5, 2.2, 1.2) != null) return { kind: 'tree', id: 'persimmon', top: 1.9, at: pt.clone() };
+    const friend = [...folk.values()].filter(f => f.m.visible && f.at).sort((a, b) => b.at.x + b.at.z - a.at.x - a.at.z).find(f => hitBox(f.at, 0.8, 1.25, 0.8) != null);
+    if (friend) return { kind: 'rani', id: friend.id, top: 1.35, at: friend.at.clone() };
     let best = null; for (const id of PARTS) { const p = PLOT[id]; pt.set(p.x, 0, p.z); const d = hitBox(pt, p.w, 0.45, p.d); if (d != null && (!best || d < best.d)) best = { d, kind: 'plot', id, top: 0.5, at: pt.clone() }; }
     return best;
   }
@@ -100,6 +132,7 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
     const hit = find(nx, ny); if (!hit) { goHome(); onTap(null); return; }
     if (hit.kind === 'gorani') { me.hop = 1; if (!me.seq) me.next = t + 9; if (info.risen && Math.random() < 0.3) me.cry = t + 1.5; }
     if (hit.kind === 'hurdle') go();
+    if (hit.kind === 'rani') folk.get(hit.id).hop = 1;
     zoomTo = hit.kind === 'hurdle' ? 1.3 : 1.7; lookTo.set(hit.at.x, hit.at.y + hit.top * 0.6, hit.at.z).lerp(HOME, hit.kind === 'hurdle' ? 0.1 : 0.2); homeAt = performance.now() + 4300;
     // 다가간 뒤의 화면에서 머리 위가 어디인지 미리 재서 말풍선 자리를 정한다.
     aim(lookTo, zoomTo, yawTo); const h = V(hit.at.x, hit.at.y + hit.top, hit.at.z).project(cam); aim();
@@ -115,7 +148,7 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onCancel);
 
   // ── 돌리기. 안 보이면 멈추고, 가만히 있을 때는 초당 30장만 그린다. ──
-  let raf = 0, lastT = 0, seen = true, fast = 0, dead = false, beat = 0;
+  let raf = 0, lastT = 0, seen = true, fast = 0, beat = 0;
   const wake = () => { fast = performance.now() + 900; };
   function draw(all = true) { aim(); renderer.shadowMap.needsUpdate = all || beat++ % 2 === 0; renderer.render(scene, cam); } // 그림자는 두 번에 한 번만 다시 그린다
   function frame(ms) {

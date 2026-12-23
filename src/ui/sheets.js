@@ -17,12 +17,12 @@ import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
 import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
-import { NameSheet, josa } from './field-tab.js';
+import { FriendsSheet, NameSheet, josa } from './field-tab.js';
 import { PasswordSheet } from './login.js';
 import { CardioSheet, Earned, ProteinSheet } from './care.js';
 import { OddsSheet, RaniSheet } from './draw-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, password: PasswordSheet, rani: RaniSheet, odds: OddsSheet, cardio: CardioSheet, protein: ProteinSheet };
+const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, friends: FriendsSheet, password: PasswordSheet, rani: RaniSheet, odds: OddsSheet, cardio: CardioSheet, protein: ProteinSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);

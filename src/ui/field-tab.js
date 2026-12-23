@@ -1,15 +1,17 @@
-import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
+import { computed, html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
 import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
 import { HURDLES, NAMES, NAME_MAX, STAGES, goranis, isXmas } from '../lib/field.js';
 import { dayMuscles } from '../lib/workout.js';
-import { closeSheet, openSheet, say, today } from './state.js';
+import { closeAll, closeSheet, openSheet, say, tab, today } from './state.js';
+import { FRIENDS, friendsOf, rani, readGame } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { PartBars } from './part-bars.js';
 
+const friends = computed(() => friendsOf(readGame(settings.value).pulls, settings.value.friends));
 const week = signal(0);            // 0은 이번 주, -1은 지난주
 const pickLine = list => list[Math.floor(Math.random() * list.length)];
 // 받침에 따라 달라지는 조사
@@ -24,6 +26,7 @@ export function FieldTab() {
       <header class="land-head"><h1><button aria-label=${`${name}, 이름 바꾸기`} onClick=${() => openSheet('name')}>${name}<${Icon} name="pencil" size=${20} /></button></h1><p>운동 ${p.workouts}일째<br /><b>${p.stage.name}</b></p></header>
       <${Scene} p=${p} />
     </div>
+    <${Friends} />
     <${Next} p=${p} />
     <${Week} />
     <${Hurdles} p=${p} />
@@ -37,7 +40,7 @@ function Scene({ p }) {
   const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
   const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
-  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock) };
+  const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value };
   useEffect(() => {
     let dead = false;
     import('../scene/field-scene.js').then(async m => {
@@ -64,6 +67,7 @@ function lineFor(hit, now, p) {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id], crop = muscle(hit.id).crop;
     return { name: `${hit.id} ${crop}밭`, text: n ? `이번 주 ${n}세트, ${crop} ${n}포기` : last ? `${last.ago}일째 비어 있어요` : '아직 아무것도 안 심었어요' };
   }
+  if (hit.kind === 'rani') { const r = rani(hit.id); return { name: r.name, text: r.says }; }
   if (hit.kind === 'hurdle') { const h = HURDLES.find(x => x.id === hit.id); return { name: `${h.name}, ${h.tall}`, text: h.says }; }
   if (hit.kind === 'sign') return { name: '고라니 주의', text: '저 때문에 세운 거래요.' };
   if (hit.kind === 'tree') return { name: '감나무', text: [12, 1, 2].includes(new Date().getMonth() + 1) ? '까치밥은 남겨 뒀어요.' : '떨어진 것만 먹어요. 아마도요.' };
@@ -81,6 +85,21 @@ function goraniLines(now, p) {
   if (p.risen) lines.push(`신기록 ${p.risen}번. 그때마다 소리 질렀어요.`);
   if (now.total >= 50) lines.push(`이번 주 ${now.total}세트. 밭이 꽉 차라니 좋네요.`);
   return lines;
+}
+
+// 뽑은 라니를 밭에 풀어놓는다.
+function Friends() {
+  const list = friends.value, any = readGame(settings.value).pulls.length > 0;
+  return html`<button class="friends" onClick=${() => { if (any) openSheet('friends'); else { tab.value = 'draw'; scrollTo(0, 0); } }}>
+    <span><b>${any ? '밭에 나온 라니' : '밭에 풀어놓을 라니'}</b><small>${any ? `${list.length} / ${FRIENDS}마리, 눌러서 고르기` : '뽑으면 여기서 같이 놀아요'}</small></span>
+    ${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${40} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
+}
+export function FriendsSheet() {
+  const list = friends.value, pulls = readGame(settings.value).pulls, have = friendsOf(pulls, undefined, Infinity);
+  const flip = id => { if (list.includes(id)) saveSettings({ friends: list.filter(x => x !== id) }); else if (list.length < FRIENDS) saveSettings({ friends: [...list, id] }); else say(`${FRIENDS}마리까지예요. 한 마리를 먼저 들여보내 주세요.`); };
+  return html`<${Sheet} title="밭에 풀어놓기" sub=${`${FRIENDS}마리까지 풀어놓을 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${closeAll}>밭 보러 가기</button>`}>
+    <div class="album book pick"><ul>${have.map(id => { const r = rani(id), on = list.includes(id); return html`<li key=${id} data-star=${r.star} class="shelf"><button class=${cx(on && 'on')} aria-pressed=${on} onClick=${() => flip(id)}><${Sticker} name=${`rani-${id}`} size=${88} /><b>${r.name}</b>${on && html`<i class="copy"><${Icon} name="check" size=${13} /></i>`}</button></li>`; })}</ul></div>
+  <//>`;
 }
 
 // 이름 바꾸기. 추천 이름을 고르거나 직접 짓는다.
