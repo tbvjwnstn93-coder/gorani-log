@@ -73,6 +73,8 @@ button:disabled { opacity: .4; cursor: default; }
 .chip-row::-webkit-scrollbar { display: none; }
 
 /* ── 뼈대: 아래 탭은 흙이고 위에 풀이 나 있다 ── */
+/* iOS 26부터 홈 화면 앱은 맨 위에 흐림 효과를 씌워 제목이 뿌옇게 보인다. 화면 위 끝에 불투명한 고정 띠(10px보다 높게)가 있으면 씌우지 않는다. 색은 그 아래 하늘과 같게 맞춘다. */
+.top-edge { position: fixed; z-index: 10; inset: 0 0 auto; height: calc(var(--safe-t) + 12px); background-color: var(--sky); pointer-events: none; } .top-edge[data-sky=day] { background-color: #93d3f6; } .top-edge[data-sky=dawn] { background-color: #a8bdf0; } .top-edge[data-sky=dusk] { background-color: #8a8bd6; } .top-edge[data-sky=night] { background-color: #14224a; }
 .app { min-height: 100dvh; padding: calc(var(--safe-t) + 14px) 16px calc(var(--tabs) + var(--safe-b) + 40px); max-width: 592px; margin: 0 auto; }
 .resting .app { padding-bottom: calc(var(--tabs) + var(--safe-b) + 150px); }
 .tabs { position: fixed; z-index: 20; inset: auto 0 0; display: flex; justify-content: center; background: var(--soil); padding: 4px 8px var(--safe-b); }
@@ -251,9 +253,9 @@ input::placeholder, textarea::placeholder { color: #7f7065; font-weight: 400; op
 
 /* ── 고라니 ── */
 /* 하늘은 지금 시각을 따라 바뀐다. 화면 맨 위까지 하늘이고, 아래로 갈수록 바탕색과 이어진다. */
-.land { margin: calc(-1 * (var(--safe-t) + 14px)) -16px 0; padding: calc(var(--safe-t) + 14px) 16px 0; background: linear-gradient(#93d3f6, #b9e2f8 55%, var(--sky)); }
-.land[data-sky=dawn] { background: linear-gradient(#a8bdf0, #f3c6c9 48%, #fbdcc0 72%, var(--sky)); } .land[data-sky=dusk] { background: linear-gradient(#8a8bd6, #f0a79a 46%, #ffcf9b 74%, var(--sky)); }
-.land[data-sky=night] { color: #f3f6ff; background: radial-gradient(1.6px 1.6px at 12% 20%, #fff, #0000), radial-gradient(1.2px 1.2px at 27% 9%, #fff, #0000), radial-gradient(1.5px 1.5px at 43% 25%, #fff, #0000), radial-gradient(1.1px 1.1px at 58% 14%, #fff, #0000), radial-gradient(1.7px 1.7px at 72% 30%, #fff, #0000), radial-gradient(1.3px 1.3px at 86% 22%, #fff, #0000), radial-gradient(1.2px 1.2px at 93% 38%, #fff, #0000), radial-gradient(1.2px 1.2px at 6% 42%, #fff, #0000), linear-gradient(#14224a, #2d4785 52%, #7ea3d3 84%, var(--sky)); }
+.land { margin: calc(-1 * (var(--safe-t) + 14px)) -16px 0; padding: calc(var(--safe-t) + 14px) 16px 0; background: linear-gradient(#93d3f6 calc(var(--safe-t) + 12px), #b9e2f8 55%, var(--sky)); }
+.land[data-sky=dawn] { background: linear-gradient(#a8bdf0 calc(var(--safe-t) + 12px), #f3c6c9 48%, #fbdcc0 72%, var(--sky)); } .land[data-sky=dusk] { background: linear-gradient(#8a8bd6 calc(var(--safe-t) + 12px), #f0a79a 46%, #ffcf9b 74%, var(--sky)); }
+.land[data-sky=night] { color: #f3f6ff; background: radial-gradient(1.6px 1.6px at 12% 20%, #fff, #0000), radial-gradient(1.2px 1.2px at 27% 9%, #fff, #0000), radial-gradient(1.5px 1.5px at 43% 25%, #fff, #0000), radial-gradient(1.1px 1.1px at 58% 14%, #fff, #0000), radial-gradient(1.7px 1.7px at 72% 30%, #fff, #0000), radial-gradient(1.3px 1.3px at 86% 22%, #fff, #0000), radial-gradient(1.2px 1.2px at 93% 38%, #fff, #0000), radial-gradient(1.2px 1.2px at 6% 42%, #fff, #0000), linear-gradient(#14224a calc(var(--safe-t) + 12px), #2d4785 52%, #7ea3d3 84%, var(--sky)); }
 .land-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .land-head h1 { font: 400 42px/1 var(--sign); } .land-head h1 button { font: inherit; display: inline-flex; align-items: center; gap: 7px; min-height: 46px; text-align: left; } .land-head h1 .i { opacity: .7; } .land-head p { font-weight: 700; font-size: 14px; text-align: right; line-height: 1.45; padding-top: 3px; }
 .scene { position: relative; margin: -6px -16px 0; aspect-ratio: 1 / .86; } .scene canvas { -webkit-mask: linear-gradient(#0000, #000 9%, #000 95%, #0000); mask: linear-gradient(#0000, #000 9%, #000 95%, #0000); width: 100%; height: 100%; display: block; touch-action: pan-y; opacity: 0; transition: opacity .35s; } .scene.ready canvas { opacity: 1; } .scene.flat { display: grid; place-items: center; }
 .scene-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; font: 400 21px var(--sign); }
@@ -349,6 +351,7 @@ input::placeholder, textarea::placeholder { color: #7f7065; font-weight: 400; op
 
 /* ── 넓은 화면 ── */
 @media (min-width: 900px) {
+  .top-edge { display: none; }
   .app { max-width: 760px; padding: 34px 24px 60px; margin-left: max(150px, calc((100vw - 760px) / 2)); } .resting .app, .moving .app { padding-bottom: 160px; }
   .tabs { inset: 0 auto 0 0; width: 116px; flex-direction: column; justify-content: flex-start; gap: 6px; padding: 30px 10px; } .tabs::before { display: none; } .tabs button { flex: none; width: 100%; height: 66px; font-size: 13px; }
   .timer { bottom: 22px; } .scrim { align-items: center; } .sheet { border-radius: 26px; max-height: min(820px, 92dvh); } .sheet.full { height: min(820px, 92dvh); }

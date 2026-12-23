@@ -18,8 +18,16 @@ import { stopRest, TimerBar } from './ui/timer.js';
 const online = signal(navigator.onLine);
 const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
 
+// 맨 위 띠의 색을 바로 아래 보이는 것에 맞춘다. 하늘이 다 올라가면 바탕색으로 돌아온다.
+function paintEdge() {
+  const edge = document.querySelector('.top-edge'), land = document.querySelector('.land');
+  if (edge) edge.dataset.sky = land && land.getBoundingClientRect().bottom > edge.offsetHeight ? land.dataset.sky : '';
+}
+addEventListener('scroll', paintEdge, { passive: true });
+
 function App() {
   useEffect(resumeRun, [user.value?.uid]);
+  useEffect(paintEdge);
   if (user.value === undefined) return html`<div class="splash"><${Sticker} name="hello" size=${150} /><p>운동하라니</p></div>`;
   if (!user.value) return html`<${Login} onDemo=${() => startDemo()} />`;
   const name = settings.value.gorani, tabName = (id, label) => (id === 'field' && name.length <= 4 ? name : label); // 긴 이름은 아래 탭에 안 들어간다

@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { days, resetStore, restore, updateDay } from '../src/data/store.js';
 import { complete, loadPlan, removeItem, removeSet } from '../src/ui/actions.js';
-import { date, goDay, hush, toast, today, user } from '../src/ui/state.js';
-import { rest, stopRest } from '../src/ui/timer.js';
+import { date, goDay, hush, toast, user } from '../src/ui/state.js';
 
 const key = '2099-01-01', next = '2099-01-02';
 const setDayMemo = memo => updateDay(date.value, d => { d.memo = memo; });
@@ -73,13 +72,4 @@ test('다른 날로 동작은 불러오기 전 빈 상태와 기존 메모를 �
   assert.equal(loadPlan([item()], { gym: 'g' })(), true);
   assert.equal(days.value[date.value].gym, null);
   assert.equal(days.value[date.value].memo, 'keep');
-});
-
-test('쉬는 시간을 끄거나 바로 이어서 적어도, 다음 세트를 마치면 다시 나온다', () => {
-  const now = today.value;
-  resetStore(); goDay(now); restore({ days: { [now]: day(now) }, catalog: { x: { id: 'x' } } });
-  complete('a', 0, 1); assert.ok(rest.value);
-  stopRest(); assert.equal(rest.value, null);
-  complete('a', 1, 1); assert.ok(rest.value);
-  stopRest();
 });

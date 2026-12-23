@@ -4,7 +4,7 @@ import { days, catalog, history, routines, settings, updateDay, saveExercises, s
 import { lastRecord } from '../lib/history.js';
 import { changeWeight, finishSet, isDone, missing, newItem, newKey, planSet } from '../lib/workout.js';
 import { active, buzz, date, pad, say, today, user } from './state.js';
-import { startRest } from './timer.js';
+import { startRest, stopRest } from './timer.js';
 
 const edit = fn => updateDay(date.value, fn);
 const find = (d, k) => d.items.find(it => it.k === k);
@@ -153,6 +153,7 @@ export function logCardio(key, ex, sec) {
 }
 
 // 세트 마치기. 못 채운 칸이 있으면 그 칸 이름을 돌려주고 아무것도 하지 않는다.
+let lastFinish = 0;
 export function complete(k, i, rir) {
   const it = find(dayNow(), k), ex = catalog.value[it.ex];
   const lack = missing(it.sets[i], ex);
@@ -165,8 +166,12 @@ export function complete(k, i, rir) {
   if (again) { active.value = next >= 0 ? { k, i: next } : null; return null; }
   active.value = next >= 0 ? { k, i: next } : null;
   learnGym([it.ex]);
-  // 세트를 마칠 때마다 새로 쉰다. 앞의 타이머를 껐든, 금방 이어서 적었든 늘 같다.
-  if (live) startRest(ex.rest ?? settings.value.rest, ex);
+  // 잇달아 여러 세트를 적는 건 끝나고 몰아 적는 것이므로 타이머를 켜지 않는다.
+  if (live) {
+    if (now - lastFinish > 20e3) startRest(ex.rest ?? settings.value.rest, ex);
+    else stopRest();
+    lastFinish = now;
+  }
   return null;
 }
 export function reopen(k, i) {
