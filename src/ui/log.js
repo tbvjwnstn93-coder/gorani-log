@@ -28,7 +28,6 @@ export function LogTab() {
         <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
       </div>`
     : html`<${EmptyDay} after=${items.length > 0} />`}
-    ${items.length > 0 && html`<${DayMemo} day=${day} />`}
     ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => openSheet('summary')}>${key === today.value ? '오늘 운동 끝내기' : '이날 운동 정리하기'}</button>`}
   </div>`;
 }
@@ -78,13 +77,6 @@ function EmptyDay({ after }) {
     ${saved.length > 0 && html`<div class="starts"><h2>저장한 루틴</h2><div class="start-list">${saved.map(r => html`<button class="start" key=${r.id} onClick=${() => { A.loadPlan(r.items); scrollTo(0, 0); }}><b>${r.name}</b><span>${r.items.length}종목</span></button>`)}</div></div>`}
     ${plans.length > 0 && html`<div class="starts"><h2>지난번 그대로 시작하기</h2><div class="start-list">${plans.map(x => html`<button class="start" key=${x.day.date} data-tone=${toneOf(x.parts[0])} onClick=${() => again(x)}><i class="dot"></i><b>${x.parts.join(', ')}</b><span>${agoText(x.day.date, key)}</span></button>`)}</div><button class="link" onClick=${() => openSheet('load')}>다른 날 고르기</button></div>`}
   </section>`;
-}
-
-function DayMemo({ day }) {
-  const ref = useRef(null);
-  const fit = () => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } };
-  useEffect(fit, [day?.memo, date.value]);
-  return html`<label class="day-memo"><span>메모</span><textarea ref=${ref} rows="1" maxlength="2000" placeholder="몸 상태, 통증, 오늘 느낌" value=${day?.memo ?? ''} onInput=${e => { A.setDayMemo(e.currentTarget.value); fit(); }}></textarea></label>`;
 }
 
 // ── 종목 한 칸 ──────────────────────────────────
