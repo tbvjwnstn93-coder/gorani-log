@@ -108,8 +108,8 @@ test('부분 캐시를 삭제로 판단하지 않고, 종료된 계정의 리스
   S.restore({ days: { [date]: day } });
   let emit;
   const sdk = {
-    doc() {}, collection() {},
-    onSnapshot(ref, opts, cb) { if (opts?.includeMetadataChanges) emit = cb; return () => {}; },
+    doc() {}, collection() { return 'days'; },
+    onSnapshot(ref, opts, cb) { if (ref === 'days' && opts?.includeMetadataChanges) emit = cb; return () => {}; },
   };
   listen(sdk, {}, 'fake');
   const event = (fromCache, hasPendingWrites = false) => ({
@@ -127,7 +127,7 @@ test('기기에 있던 설정 조각은 나머지를 지우지 않고, 서버 �
   S.resetStore(); S.restore({ days: {}, catalog: { a: { id: 'a' }, b: { id: 'b' } }, settings: { rest: 90, ...pull(1) } });
   const on = {}, sdk = {
     doc: (...path) => path.at(-1), collection() {},
-    onSnapshot(ref, opts, cb) { if (typeof opts === 'function') on[ref] = opts; return () => {}; },
+    onSnapshot(ref, opts, cb) { on[ref] = cb; return () => {}; },
   };
   listen(sdk, {}, 'fake');
   const send = (name, data, fromCache) => on[name]({ exists: () => data != null, data: () => data, metadata: { fromCache } });
@@ -147,7 +147,7 @@ test('기기에 있던 설정 조각은 나머지를 지우지 않고, 서버 �
 
 test('설정이 아직 하나도 없는 새 계정도 서버 답을 받으면 다 안다고 본다', () => {
   S.resetStore();
-  let settings; const sdk = { doc: (...path) => path.at(-1), collection() {}, onSnapshot(ref, opts) { if (ref === 'settings') settings = opts; return () => {}; } };
+  let settings; const sdk = { doc: (...path) => path.at(-1), collection() {}, onSnapshot(ref, opts, cb) { if (ref === 'settings') settings = cb; return () => {}; } };
   listen(sdk, {}, 'fake');
   settings({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
   assert.equal(S.status.value.meta, true); assert.deepEqual(S.saved.value, {});
@@ -233,4 +233,25 @@ test('일시적인 서버 오류는 입력 없이도 재시도한다', async t =
   t.mock.timers.tick(1); await tick();
   assert.equal(count, 2);
   assert.deepEqual(S.dirtyDates(), []);
+});
+
+test('설정 값이 안 바뀌어도 전송이 끝나고 서버 확인을 받으면 뽑기가 열린다', () => {
+  S.resetStore();
+  S.restore({ days: {}, settings: { rest: 60 } });
+  let sub;
+  listen({ doc: (...path) => path.at(-1), collection: () => 'days',
+    onSnapshot(ref, opts, cb) { if (ref === 'settings') sub = { opts, cb }; return () => {}; },
+  }, {}, 'fake');
+  try {
+    const send = (fromCache, hasPendingWrites) => sub.cb({
+      metadata: { fromCache, hasPendingWrites }, data: () => ({ rest: 60 }), exists: () => true,
+    });
+    send(true, false);
+    assert.equal(S.status.value.meta, false);
+    assert.equal(sub.opts.includeMetadataChanges, true);
+    send(false, true);
+    assert.equal(S.status.value.meta, false);
+    send(false, false);
+    assert.equal(S.status.value.meta, true);
+  } finally { disconnect(); S.resetStore(); }
 });

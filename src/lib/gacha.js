@@ -1,12 +1,12 @@
-import { counts, isDone } from './workout.js';
-import { addDays } from './dates.js';
+import { countsStrength, isDone, isTimeSet } from './workout.js';
+import { addDays, isDateKey, todayKey } from './dates.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
 // 무게나 세트 수로 더 주지 않는다. 많이 할수록 이득이면 무리하게 되기 때문이다. 하루에 받을 수 있는 장수가 정해져 있다.
 export const PAY = { workout: 2, cardio: 1, protein: 1 };
 export const DAY_MAX = 4;
-export const WORK_SETS = 5;                   // 본세트 다섯 개부터 운동한 날로 친다
-export const CARDIO_MIN = 10;                 // 유산소는 하루에 모두 더해 10분부터
+export const WORK_SETS = 5;                   // 준비세트를 제외한 완료 세트
+export const CARDIO_MIN = 10, CARDIO_KM = 1;  // 두 기준을 모두 채워도 한 장
 export const MEALS = 3;                       // 단백질은 하루 세 번. 한 번은 20g쯤
 export const SINCE = '2026-12-23';            // 뽑기가 생긴 날. 그 전 기록은 뽑기권이 되지 않는다
 export const RATE = { 5: 0.03, 4: 0.17 };     // 나머지는 별 셋
@@ -79,34 +79,92 @@ export function pullMany(pulls, times, opt) {
 }
 export const left5 = pulls => { let n = 0; for (let i = pulls.length - 1; i >= 0 && rani(pulls[i].id).star < 5; i--) n++; const pity = HARD - n; return pulls.length < GIFT && n === pulls.length ? Math.min(pity, GIFT - n) : pity; };
 
-// 그날 한 것. 모두 기록에서 센다. 유산소는 시간, 단백질은 먹은 것을 적은 횟수로 안다.
-// 시간으로 적은 세트에는 sec 칸이 있다. 종목 정보를 아직 못 받았어도 셀 수 있게 세트만 본다.
+// 종목 정보를 아직 못 받았어도 판정할 수 있게 마친 세트만 본다.
 export function careOf(day) {
-  let sets = 0, sec = 0, km = 0;
+  let sets = 0, sec = 0, meters = 0;
   for (const it of day?.items ?? []) for (const x of it.sets) {
-    if (x.sec === undefined) { if (counts(x)) sets++; }
-    else if (isDone(x)) { sec += x.sec ?? 0; if (!x.sec) km += x.km ?? 0; }
+    if (countsStrength(x)) sets++;
+    if (isTimeSet(x) && isDone(x)) {
+      if (x.sec > 0) sec += Number(x.sec);
+      if (x.km > 0) meters += x.km * 1000;
+    }
   }
-  const meals = day?.protein?.length ?? 0;
-  return { workout: sets >= WORK_SETS, cardio: sec >= CARDIO_MIN * 60 || km >= 1, protein: meals >= MEALS, sets, min: Math.floor(sec / 60), meals };
+  const meals = day?.protein?.length ?? 0, km = meters / 1000;
+  return { workout: sets >= WORK_SETS, cardio: sec >= CARDIO_MIN * 60 || km >= CARDIO_KM, protein: meals >= MEALS, sets, min: Math.floor(sec / 60), km, meals };
 }
 export const payOf = care => Object.entries(PAY).reduce((n, [k, v]) => n + (care[k] ? v : 0), 0);
 // 남은 뽑기권 = 시작 선물 + 뽑기가 생긴 날부터 한 것 - 뽑은 횟수. 따로 적어 두지 않으므로 기록과 어긋나지 않는다.
-export function ticketsOf(days, game, since = SINCE) {
+export const eligibleDate = (date, today, since = SINCE) => date >= since && date <= today;
+export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
+  if (game.damaged) return 0;
   let n = GIFT + (game.gift ?? 0) - game.pulls.length;
-  for (const [date, day] of Object.entries(days)) if (date >= since) n += payOf(careOf(day));
+  for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
   return Math.max(0, n);
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.
 export const canCheck = (date, today) => date === today || date === addDays(today, -1);
 
-// ── 뽑은 기록을 두는 곳 ──
-// 한 번 뽑을 때마다 설정 문서에 새 칸을 하나 만든다. 칸이 따로라서 두 기기에서 뽑아도 서로 덮어쓰지 않는다.
-// 이름에 시각이 들어 있어 이름 순서가 곧 뽑은 순서다.
-const PULL = 'pull_';
+// 기존 시각별 묶음은 그대로 둔다. 새 기록은 한 장씩 번호를 매긴다.
+// 같은 계정에서 같은 번호를 열면 인터넷이 없어도 같은 추첨 순서를 따른다.
+// 시드에는 계정과 번호만 쓰며 계정 식별자는 뽑기 기록에 저장하지 않는다.
+const PULL = 'pull_', NUMBERED = 'pull_v2_';
+const ticketPattern = /^pull_v2_(\d{9})_(\d{4}-\d{2}-\d{2})$/;
+export const ticketNumber = key => Number(ticketPattern.exec(key)?.[1] ?? 0);
 export const pullKey = (time, salt) => `${PULL}${time.toString(36).padStart(9, '0')}${salt}`;
 export const isPullKey = k => k.startsWith(PULL);
+
+function ticketRandom(uid, number) {
+  let state = 2166136261;
+  for (const c of `${uid}/${number}`) state = Math.imul(state ^ c.charCodeAt(0), 16777619);
+  // Mulberry32. 한 장씩 열어도 열 장을 한꺼번에 열어도 같은 순서다.
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), state | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function drawTickets(game, times, uid, date) {
+  const pickup = pickupOf(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
+  const got = [], patch = {};
+  for (let i = 1; i <= times; i++) {
+    const number = (game.numbered ?? 0) + i;
+    const result = { ...pullOne([...game.pulls, ...got], { rnd: ticketRandom(uid, number), pickup }), at: date };
+    patch[`${NUMBERED}${String(number).padStart(9, '0')}_${date}`] = [result];
+    got.push(result);
+  }
+  return { got, patch };
+}
+
+const validPull = p => !!rani(p?.id) && (p.at === undefined || isDateKey(p.at)) && (p.lost === undefined || p.lost === 1);
+// 둘러보기는 예시 운동이 이미 벌어 둔 장수만큼 시작 잔액을 조정한다.
+const validGift = ({ gift, sample }) => gift === undefined || (Number.isSafeInteger(gift) && (gift >= 0 || sample != null));
+export function validGameSettings(settings) {
+  return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged;
+}
 export function readGame(settings) {
-  const pulls = Object.keys(settings).filter(isPullKey).sort().flatMap(k => settings[k] ?? []).filter(p => rani(p.id));
-  return { pulls, lead: settings.lead ?? null, gift: settings.gift ?? 0 };
+  const pulls = [], slots = new Map();
+  let damaged = !validGift(settings);
+  for (const k of Object.keys(settings).filter(isPullKey).sort()) {
+    const list = settings[k];
+    if (!Array.isArray(list) || list.length === 0) { damaged = true; continue; }
+    if (k.startsWith(NUMBERED)) {
+      const match = ticketPattern.exec(k);
+      if (!match || list.length !== 1 || !validPull(list[0]) || list[0].at !== match[2]) { damaged = true; continue; }
+      const number = Number(match[1]);
+      // 날짜를 달리해 같은 번호를 연 경우 먼저 연 날을 쓴다. 다른 쪽 원본도 지우지 않는다.
+      if (!slots.has(number)) slots.set(number, list[0]);
+    } else {
+      for (const p of list) { if (validPull(p)) pulls.push(p); else damaged = true; }
+    }
+  }
+  let numbered = 0;
+  for (const [number, result] of slots) {
+    if (number !== ++numbered) damaged = true;
+    pulls.push(result);
+  }
+  const lead = settings.lead && pulls.some(p => p.id === settings.lead) ? settings.lead : null;
+  return { pulls, lead, gift: damaged ? 0 : settings.gift ?? 0,
+    ...(numbered && { numbered }), ...(damaged && { damaged: true }) };
 }

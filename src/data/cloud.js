@@ -146,10 +146,12 @@ export function listen(fb, db, uid) {
     status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null };
   }, fail));
   for (const name of ['catalog', 'routines', 'settings']) {
-    stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), snap => {
+    // 캐시와 서버 값이 같아도 서버 확인 알림이 와야 뽑기를 열 수 있다.
+    const options = { includeMetadataChanges: name === 'settings' };
+    stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), options, snap => {
       if (active !== session || (!snap.exists() && snap.metadata.fromCache)) return;
       const data = snap.data() ?? {};
-      receiveMeta(name, name === 'settings' ? data : data.items, { partial: snap.metadata.fromCache });
+      receiveMeta(name, name === 'settings' ? data : data.items, { partial: snap.metadata.fromCache || (name === 'settings' && !!snap.metadata.hasPendingWrites) });
     }, fail));
   }
   attachBackend(backend);

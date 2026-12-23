@@ -1,18 +1,17 @@
 import { computed, html, signal, useEffect } from '../../vendor/preact.js';
 import { days, saveSettings, settings, status } from '../data/store.js';
-import { CARDIO_MIN, DAY_MAX, GIFT, HARD, MAX_COPY, MEALS, PAY, RANI, RATE, SOFT, WORK_SETS, left5, owned, pickupOf, pullKey, pullMany, rani, readGame, ticketsOf } from '../lib/gacha.js';
+import { CARDIO_KM, CARDIO_MIN, DAY_MAX, GIFT, HARD, MAX_COPY, MEALS, PAY, RANI, RATE, SOFT, WORK_SETS, drawTickets, left5, owned, pickupOf, rani, readGame, ticketsOf } from '../lib/gacha.js';
 import { muscle, toneOf } from '../lib/muscles.js';
 import { longDate, monthOf } from '../lib/dates.js';
-import { buzz, closeSheet, hush, openSheet, say, toast, today } from './state.js';
+import { buzz, closeSheet, hush, openSheet, say, toast, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { josa, skyOf } from './field-tab.js';
 
 // 뽑은 기록을 서버에서 다 받기 전에는 몇 장 남았는지 알 수 없으므로 0장으로 둔다.
 const known = computed(() => status.value.ready && status.value.meta);
-const box = computed(() => readGame(settings.value)), left = computed(() => (known.value ? ticketsOf(days.value, box.value) : 0));
+const box = computed(() => readGame(settings.value)), left = computed(() => (known.value ? ticketsOf(days.value, box.value, undefined, today.value) : 0));
 export const game = () => box.value, tickets = () => left.value;
-const rnd = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; };
 const nowPick = () => pickupOf(Number(today.value.slice(0, 4)), monthOf(today.value));
 export const Stars = ({ n, size = 17 }) => html`<i class="stars" data-star=${n} role="img" aria-label=${`별 ${n}개`}>${Array.from({ length: n }, () => html`<svg width=${size} height=${size} viewBox="0 0 24 24"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5-4.7-4.6 6.5-.9z" /></svg>`)}</i>`;
 
@@ -24,13 +23,13 @@ export function DrawTab() {
   const lead = rani(g.lead ?? '') ?? rani(g.pulls.at(-1)?.id ?? '');
   return html`<div class="draw-tab">
     <div class="land meadow-land" data-sky=${skyOf(new Date().getHours())}>
-      <header class="land-head"><h1>라니 뽑기</h1><p class="ticket-count"><${Icon} name="ticket" size=${24} /><b>${known.value ? n : '…'}</b></p></header>
+      <header class="land-head"><h1>라니 뽑기</h1><p class="ticket-count"><${Icon} name="ticket" size=${24} /><b>${g.damaged ? '확인 필요' : known.value ? n : '…'}</b></p></header>
       <button class="thicket" aria-label="풀숲 흔들기, 1번 뽑기" onClick=${() => pull(1)}>
         <img class="back" src="assets/stickers/bush-back.webp" alt="" /><img class="peek" src=${`assets/stickers/${lead ? `rani-${lead.id}` : 'hello'}.webp`} alt="" /><img class="front" src="assets/stickers/bush-front.webp" alt="" />
       </button>
     </div>
     <div class="pulls"><button class="btn" disabled=${n < 1} onClick=${() => pull(1)}>1번 뽑기</button><button class="btn primary" disabled=${n < 10} onClick=${() => pull(10)}>10번 뽑기</button></div>
-    <p class="pity">${!known.value ? html`<span>기록을 불러오는 중이에요</span>` : n < 1 ? html`<span>운동하고 뽑기권 받아 오라니.</span>` : html`<span><b>${left5(g.pulls)}번</b> 안에 별 다섯이 꼭 나와요</span>`}<button class="link" onClick=${() => openSheet('odds')}>확률 보기</button></p>
+    <p class="pity">${g.damaged ? html`<span role="alert">뽑기 기록을 확인할 수 없어 뽑기를 멈췄어요. 더보기에서 먼저 백업해 주세요.</span>` : !known.value ? html`<span>기록을 불러오는 중이에요</span>` : n < 1 ? html`<span>운동하고 뽑기권 받아 오라니.</span>` : html`<span><b>${left5(g.pulls)}번</b> 안에 별 다섯이 꼭 나와요</span>`}<button class="link" onClick=${() => openSheet('odds')}>확률 보기</button></p>
     <button class="pickup" onClick=${() => openSheet('rani', { id: pick.id, peek: true })}><${Sticker} name=${`rani-${pick.id}`} size=${118} /><span><small>${monthOf(today.value)}월의 라니</small><b>${pick.name}</b><${Stars} n=${5} /><em>${pick.season ? `${pick.season}월에만 나와요` : '이번 달에 더 잘 나와요'}</em></span></button>
     <section class="album book"><header><h2>라니 도감</h2><p>${all}마리 중 ${kinds}마리</p></header>
       ${[5, 4, 3].map(star => html`<div key=${star} class="shelf" data-star=${star}><${Stars} n=${star} /><ul>${RANI.filter(r => r.star === star && (!r.season || have[r.id] || r.id === pick.id)).map(r => html`<li key=${r.id}>${have[r.id]
@@ -55,21 +54,29 @@ export function OddsSheet() {
     <dl class="facts"><div><dt><${Stars} n=${5} /></dt><dd>${RATE[5] * 100}%</dd></div><div><dt><${Stars} n=${4} /></dt><dd>${RATE[4] * 100}%</dd></div><div><dt><${Stars} n=${3} /></dt><dd>${Math.round((1 - RATE[5] - RATE[4]) * 100)}%</dd></div></dl>
     <ul class="rules"><li>${SOFT}번 안에 별 넷 이상, ${HARD}번 안에 별 다섯이 꼭 나와요.</li><li>별 다섯의 절반은 이달의 라니예요. 아니었으면 다음 별 다섯은 꼭 이달의 라니예요.</li><li>같은 라니가 또 나오면 돌파해요. 세 번까지 할 수 있어요.</li><li>처음 ${GIFT}장은 선물이고, 그 안에 별 다섯이 하나 꼭 있어요.</li></ul>
     <h3 class="list-title">뽑기권 받는 법</h3>
-    <dl class="facts"><div><dt>운동 (본세트 ${WORK_SETS}개부터)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (모두 ${CARDIO_MIN}분부터)</dt><dd>${PAY.cardio}장</dd></div><div><dt>단백질 (20g쯤씩 ${MEALS}번)</dt><dd>${PAY.protein}장</dd></div></dl>
+    <dl class="facts"><div><dt>운동 (준비세트 제외 ${WORK_SETS}세트)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (${CARDIO_MIN}분 또는 ${CARDIO_KM}km)</dt><dd>${PAY.cardio}장</dd></div><div><dt>단백질 (20g쯤씩 ${MEALS}번)</dt><dd>${PAY.protein}장</dd></div></dl>
     <p class="quiet">하루에 ${DAY_MAX}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요. 깜빡한 유산소와 단백질은 다음 날까지 적을 수 있어요.</p>
+    <p class="quiet">여러 기기에서 같은 뽑기권을 열면 한 번만 반영돼요. 날짜가 다르면 먼저 연 날의 결과가 남아요.</p>
   <//>`;
 }
 
 // ── 뽑는 순간 ────────────────────────────────────
 export const stage = signal(null); // { got, best, queue, step: 'bush' | 0.. | 'grid' }
 
+export function clearDraw() {
+  stage.value = null;
+  globalThis.document?.documentElement?.classList.remove('pulling');
+}
+
 export function pull(times) {
   const g = game();
-  if (!known.value) { say('기록을 다 불러온 다음에 뽑을 수 있어요'); return; }
+  if (times !== 1 && times !== 10) return;
+  if (g.damaged) { say('뽑기 기록을 확인할 수 없어요. 더보기에서 먼저 백업해 주세요.'); return; }
+  if (!known.value || !user.value?.uid) { say('기록을 다 불러온 다음에 뽑을 수 있어요'); return; }
   if (tickets() < times) { say('뽑기권이 모자라요. 오늘 한 걸 적으면 받아요.'); return; }
-  const have = owned(g.pulls), got = pullMany(g.pulls, times, { rnd, pickup: nowPick() }).map(p => ({ ...p, at: today.value }));
+  const have = owned(g.pulls), { got, patch } = drawTickets(g, times, user.value.uid, today.value);
   // 연출 중에 앱을 꺼도 잃어버리지 않게 먼저 저장한다.
-  saveSettings({ [pullKey(Date.now(), Math.floor(rnd() * 1296).toString(36).padStart(2, '0'))]: got });
+  saveSettings(patch);
   const list = got.map(p => { have[p.id] = (have[p.id] ?? 0) + 1; return { ...rani(p.id), copy: have[p.id] }; });
   const queue = times === 1 ? list : list.filter(r => r.star === 5 || (r.star === 4 && r.copy === 1)).sort((a, b) => a.star - b.star);
   stage.value = { got: [...list].sort((a, b) => b.star - a.star), best: Math.max(...list.map(r => r.star)), queue, step: 'bush' };
@@ -80,7 +87,7 @@ const LEAVES = Array.from({ length: 22 }, (_, i) => ({ x: Math.round(Math.cos(i 
 export function PullStage() {
   const s = stage.value;
   const next = () => {
-    const v = stage.value; if (!v || v.step === 'grid') return; // 모아 보기는 버튼으로만 닫는다
+    const v = stage.value; if (!v || v !== s || v.step === 'grid') return; // 모아 보기는 버튼으로만 닫는다
     const i = v.step === 'bush' ? 0 : v.step + 1;
     if (i < v.queue.length) { stage.value = { ...v, step: i }; buzz(v.queue[i].star === 5 ? [30, 50, 30, 50, 60] : 14); } else stage.value = v.got.length > 1 ? { ...v, step: 'grid' } : null;
   };

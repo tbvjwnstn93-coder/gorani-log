@@ -49,7 +49,7 @@ test('뽑기권은 적은 것으로만 받고, 많이 했다고 더 주지 않�
   assert.equal(care([['bench', [...sets(4), set(40, 12, null, { t: 'warmup' })]]]).workout, false, '준비세트는 세지 않는다');
   assert.equal(payOf(care([['bench', sets(5)]])), PAY.workout);
   assert.equal(payOf(care([['bench', sets(40)]])), PAY.workout);
-  // 유산소는 시간을 적어야 하고, 하루에 한 것을 모두 더한다
+  // 유산소는 시간과 거리를 각각 하루치로 더한다
   assert.equal(care([['run', [run(CARDIO_MIN * 60 - 1)]]]).cardio, false);
   assert.equal(care([['run', [run(300), run(300)]]]).cardio, true);
   assert.equal(care([['run', [run(3600, { ok: 0 })]]]).cardio, false, '아직 안 한 유산소는 세지 않는다');
@@ -67,9 +67,10 @@ test('남은 뽑기권은 뽑기가 생긴 날 뒤의 기록과 뽑은 횟수로
   const full = d => day(d, [['bench', Array.from({ length: 5 }, () => set(60, 10))]]), g = n => ({ gift: 0, pulls: Array(n).fill({ id: 'chef' }) });
   const before = addDays(SINCE, -1), next = addDays(SINCE, 1);
   const days = { [before]: full(before), [SINCE]: full(SINCE), [next]: { date: next, gym: null, memo: '', items: [], protein: ['egg', 'egg', 'egg'] } };
-  assert.equal(ticketsOf(days, g(0)), GIFT + 3, '가져온 옛 기록은 뽑기권이 되지 않는다');
-  assert.equal(ticketsOf(days, g(5)), GIFT - 2);
-  assert.equal(ticketsOf(days, g(50)), 0);
+  assert.equal(ticketsOf(days, g(0), SINCE, SINCE), GIFT + 2, '내일 기록은 오늘 뽑기권에 포함되지 않는다');
+  assert.equal(ticketsOf(days, g(0), SINCE, next), GIFT + 3, '가져온 옛 기록은 뽑기권이 되지 않는다');
+  assert.equal(ticketsOf(days, g(5), SINCE, next), GIFT - 2);
+  assert.equal(ticketsOf(days, g(50), SINCE, next), 0);
   assert.deepEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].map(d => canCheck(d, '2026-12-23')), [false, true, true, false]);
   assert.deepEqual(owned([{ id: 'chef' }, { id: 'chef' }, { id: 'king' }]), { chef: 2, king: 1 });
   assert.ok(pullOne([], { rnd: () => 0.5, pickup: null }).id);
