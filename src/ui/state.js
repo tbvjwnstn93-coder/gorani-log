@@ -30,6 +30,8 @@ export function closeSheet(n = 1) {
 export const closeAll = () => closeSheet(sheets.value.length);
 // 창을 닫으며 다른 화면으로 갈 때 브라우저가 앞 화면의 스크롤 자리로 되돌리지 않게 한다.
 if (globalThis.history) history.scrollRestoration = 'manual';
+// 창이 열린 채 앱을 다시 켜면 열린 창이 없는 상태에서 다시 센다. 그대로 두면 다음 뒤로 가기가 한 번 먹히지 않는다.
+if (globalThis.history?.state?.depth) history.replaceState({ ...history.state, depth: 0 }, '');
 // 뒤로 가기(휴대폰 제스처, 브라우저 버튼)로도 창이 닫힌다.
 globalThis.addEventListener?.('popstate', e => {
   if (silent) { silent--; return; }

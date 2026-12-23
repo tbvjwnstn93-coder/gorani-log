@@ -2,6 +2,7 @@ import { computed, html, signal, useEffect, useMemo, useRef, useState } from '..
 import { catalog, days, progress, records, saveSettings, settings, status } from '../data/store.js';
 import { kv } from '../data/kv.js';
 import { Checks } from './care.js';
+import { TripCard } from './trip.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
@@ -42,6 +43,7 @@ export function FieldTab() {
     </div>
     <${FriendCard} />
     <${Today} />
+    <${TripCard} />
     <${FirstRun} />
     <${Friends} />
     <${Next} p=${p} />

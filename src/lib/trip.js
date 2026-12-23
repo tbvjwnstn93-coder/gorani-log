@@ -1,8 +1,11 @@
-import { RANI, rani } from './gacha.js';
+import { SINCE, careOf, friendsOf, owned, rani, ticketRandom } from './gacha.js';
+import { addDays, dowIndex, weekStart } from './dates.js';
+import { PRIZE, bossOf, bossWeeks, fightOn } from './trip-save.js';
 
 // 주간 원정. 한 주가 한 판이다. 운동한 날마다 핑계 하나와 싸우고 능력을 하나 고른다. 마지막 날에 보스를 만난다.
 // 무게나 세트 수는 힘이 되지 않는다. 하루에 한 번, 한 주에 다섯 번까지만 나아가고, 쉬는 날에는 체력이 찬다.
-export const STOPS = 5, TEAM = 3, HP = 40, REST = 10, ROUNDS = 8, PRIZE = 5;
+export const STOPS = 5, TEAM = 3, HP = 40, REST = 10, ROUNDS = 8;
+export { PRIZE };
 const POWER = { me: 10, 3: 5, 4: 6, 5: 8, pal: 4 };   // pal: 라니가 모자랄 때 빈자리를 채우는 동네 고라니
 export const FOES = [
   { id: 'alarm', name: '5분만 더', hp: 55, hit: 4, says: '알람 끄고 5분만 더 누워 있자.' },
@@ -43,17 +46,17 @@ export function fight(trip, team, foe, awake) {
     ...team.slice(0, TEAM).map(({ id, copy = 1 }, i) => { const r = rani(id), up = awake.includes(r.part); return { id, up, power: (POWER[r.star] + Math.min(3, copy - 1) + (has('small') && r.star === 3 ? 4 : 0)) * (up ? (has('awake') ? 3 : 2) : 1), twice: i === 0 && has('front') }; }),
     ...Array.from({ length: Math.max(0, TEAM - team.length) }, () => ({ id: 'pal', power: POWER.pal }))];
   for (let round = 0; round < ROUNDS && left > 0 && hp > 0; round++) {
-    for (const c of crew) for (let n = c.twice ? 2 : 1; n > 0 && left > 0; n--) {
+    for (const [k, c] of crew.entries()) for (let n = c.twice ? 2 : 1; n > 0 && left > 0; n--) {
       let p = c.power + (has('combo') ? round : 0) + (has('full') && hp * 2 > max ? 2 : 0) + (has('nap') ? trip.rests : 0), big = false;
       if (has('spurt') && hp * 2 < max) p *= 1.5;
       blows++;
       if (blows === 1 && has('yelp')) { p *= 4; big = true; } else if (blows % 4 === 0 && has('crit')) { p *= 3; big = true; }
-      p = Math.round(p); left = Math.max(0, left - p); log.push({ who: c.id, p, big, left, hp });
+      p = Math.round(p); left = Math.max(0, left - p); log.push({ who: c.id, k, round, p, big, left, hp });
     }
     if (left <= 0) break;
-    hp = Math.max(0, hp - foe.hit); log.push({ who: 'foe', p: foe.hit, left, hp });
-    if (has('thorn') && hp > 0) { left = Math.max(0, left - foe.hit); log.push({ who: 'thorn', p: foe.hit, left, hp }); }
-    if (has('grass') && hp > 0 && left > 0) { const h = Math.min(3, max - hp); hp += h; if (h) log.push({ who: 'heal', p: h, left, hp }); }
+    hp = Math.max(0, hp - foe.hit); log.push({ who: 'foe', round, p: foe.hit, left, hp });
+    if (has('thorn') && hp > 0) { left = Math.max(0, left - foe.hit); log.push({ who: 'thorn', round, p: foe.hit, left, hp }); }
+    if (has('grass') && hp > 0 && left > 0) { const h = Math.min(3, max - hp); hp += h; if (h) log.push({ who: 'heal', round, p: h, left, hp }); }
   }
   return { win: left <= 0, hp, left, log, crew };
 }
@@ -65,6 +68,34 @@ export const rest = trip => ({ ...trip, rests: trip.rests + 1, hp: Math.min(trip
 // 보스 앞에서는 푹 쉬고 체력을 가득 채운다. 많이 운동한 주가 지쳐서 불리해지지 않게 하려는 것이다.
 export const ready = trip => ({ ...trip, hp: trip.max });
 export const train = (trip, parts) => ({ ...trip, parts: [...new Set([...trip.parts, ...parts])] });
-export { RANI };
 // 이기면 한 단계 오르고 지면 한 단계 내려간다. 한 주에 몇 번 운동하든 자기에게 맞는 단계에 머물게 된다.
 export const nextLevel = (level, win) => (win ? level + 1 : Math.max(1, level - 1));
+
+// ── 실제 기록과 잇기 ─────────────────────────────
+export const levelAt = (settings, week) => bossWeeks(settings).filter(w => w < week).reduce((lv, w) => nextLevel(lv, !!bossOf(settings, w).win), 1);
+export function teamOf(pulls, chosen) {
+  const have = owned(pulls), ids = Array.isArray(chosen) ? [...new Set(chosen)].filter(id => have[id] && rani(id)) : friendsOf(pulls, undefined, TEAM);
+  return ids.slice(0, TEAM).map(id => ({ id, copy: have[id] }));
+}
+function buildWeek({ settings, days, partsOf, today, since }, week) {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(week, i)), open = d => d >= since && d <= today, did = d => open(d) && careOf(days[d]).workout, rested = d => open(d) && d < today && !did(d);
+  const fights = dates.map(d => ({ date: d, ...fightOn(settings, d) })).filter(f => f.n).sort((a, b) => a.n - b.n || (a.date < b.date ? -1 : 1)), level = levelAt(settings, week);
+  let trip = newTrip(level), last = '';
+  for (const f of fights) { trip = { ...trip, hp: Math.min(trip.max, f.hp), stops: trip.stops + 1 }; if (card(f.card) && !trip.cards.includes(f.card)) trip = take(trip, f.card); if (f.date > last) last = f.date; }
+  const pending = fights.length < STOPS ? dates.find(d => did(d) && !fightOn(settings, d)) ?? null : null, until = pending ?? addDays(week, 7), parts = to => [...new Set(dates.filter(d => did(d) && d <= to).flatMap(partsOf))];
+  const boss = bossOf(settings, week), full = { ...trip, parts: parts(today), rests: dates.filter(rested).length };
+  trip = { ...trip, parts: parts(until), rests: dates.filter(d => rested(d) && d < until).length, hp: Math.min(trip.max, trip.hp + (fights.length ? REST * dates.filter(d => rested(d) && d > last && d < until).length : 0)) };
+  return { week, level, trip, pending, full, fights, choose: fights.find(f => !card(f.card)) ?? null, won: !!boss?.win, lost: !!boss && !boss.win, boss: today >= addDays(week, 6) && fights.length > 0 && !boss?.win,
+    days: dates.map(d => { const f = fightOn(settings, d); return { date: d, state: f ? (f.win ? 'won' : 'lost') : d === pending ? 'foe' : did(d) ? 'did' : rested(d) ? 'rest' : '', ...(f && { foe: FOES[Math.min(fights.findIndex(x => x.date === d), STOPS - 1)].id }) }; }) };
+}
+// 지금 보여 줄 원정. 일요일에는 지난주 보스가 남아 있으면 그쪽을 먼저 보여 준다.
+export function tripOf(input) {
+  const o = { since: SINCE, ...input }, week = weekStart(o.today, 0);
+  if (dowIndex(o.today) === 0 && !o.skipLate) { const prev = buildWeek(o, addDays(week, -7)); if (!prev.won && (prev.fights.length || prev.pending)) return { ...prev, late: true }; }
+  return buildWeek(o, week);
+}
+// 능력 후보는 계정과 날짜로 정해진다. 껐다 켜도 바뀌지 않는다.
+export const offerOn = (view, fight, uid) => offer(view.trip, !!fight.win, ticketRandom(uid, `trip/${fight.date}`));
+export const fightPatch = (view, result, team) => ({ [`trip_d_${view.pending}`]: { n: view.fights.length + 1, hp: Math.max(1, result.hp), win: result.win ? 1 : 0, team: team.map(t => t.id) } });
+export const cardPatch = (fight, id) => ({ [`trip_d_${fight.date}`]: { n: fight.n, hp: fight.hp, win: fight.win, team: fight.team, card: id } });
+export const bossPatch = (view, result, today) => ({ [`trip_b_${view.week}`]: { win: result.win ? 1 : 0, at: today } });

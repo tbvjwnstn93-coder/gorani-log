@@ -34,7 +34,10 @@ function sampleCare(all, until) {
     if (WALK[n]) day.items.push({ k: `${date}w`, ex: `d_${WALK[n][0]}`, sets: [{ sec: WALK[n][1] * 60, km: null, ok: 1, at }] });
   }
 }
-const SAMPLE = 3; // 지어낸 기록의 모양을 바꾸면 올린다. 옛 둘러보기 기록은 버리고 새로 채운다
+// 라니 열 마리와 뽑기권. 원정과 기술을 바로 볼 수 있게 별 셋, 넷, 다섯을 섞는다.
+const RANIS = ['hike', 'lift', 'drink', 'chef', 'padding', 'swim', 'dance', 'ninja', 'fox', 'dragon'];
+const samplePulls = date => ({ extra: 20, tripTeam: ['dragon', 'ninja', 'hike'], ...Object.fromEntries(RANIS.map((id, i) => [`acorn_t_${String(i + 1).padStart(9, '0')}_${date}`, [{ id, at: date }]])) });
+const SAMPLE = 4; // 지어낸 기록의 모양을 바꾸면 올린다. 옛 둘러보기 기록은 버리고 새로 채운다
 export async function startDemo({ empty = false } = {}) {
   resetStore();
   const old = await kv.get('state:demo').catch(() => undefined);
@@ -46,7 +49,7 @@ export async function startDemo({ empty = false } = {}) {
     const names = new Set([...Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`), ...Object.values(WALK).map(x => `d_${x[0]}`)]);
     const all = sampleDays(todayKey()), catalog = Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }]));
     sampleCare(all, todayKey());
-    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }] } });
+    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }], ...samplePulls(todayKey()) } });
   }
   status.value = { ...status.value, ready: true, meta: true };
 }

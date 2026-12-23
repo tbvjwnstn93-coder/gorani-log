@@ -1,5 +1,6 @@
 import { counts, countsStrength, isDone, isTimeSet } from './workout.js';
 import { addDays, isDateKey, todayKey, weekStart } from './dates.js';
+import { PRIZE, validTrip, winDates } from './trip-save.js';
 import { didPairWorkout, newClaims, pairCount, pairWeek, validClaim } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
@@ -113,7 +114,7 @@ export const payOf = care => Object.entries(PAY).reduce((n, [k, v]) => n + (care
 export const eligibleDate = (date, today, since = SINCE) => date >= since && date <= today;
 export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
-  let n = GIFT - game.numbered;
+  let n = GIFT + (game.extra ?? 0) - game.numbered;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
   // 첫 주의 일요일은 시작일보다 앞선다. 다른 기기에서 먼저 받은 보상도 시작일에 연다.
   if (today >= SINCE) n += pairCount(game.pair, date => didPairWorkout(days[date]), today);
@@ -135,7 +136,7 @@ export function ticketNumber(key) {
 export const pullKey = (time, salt) => `${PULL}${time.toString(36).padStart(9, '0')}${salt}`;
 export const isPullKey = k => k.startsWith(PULL);
 
-function ticketRandom(uid, number) {
+export function ticketRandom(uid, number) {
   let state = 2166136261;
   for (const c of `${uid}/${number}`) state = Math.imul(state ^ c.charCodeAt(0), 16777619);
   // Mulberry32. 한 장씩 열어도 열 장을 한꺼번에 열어도 같은 순서다.
@@ -152,7 +153,7 @@ function ticketRandom(uid, number) {
 export function drawTickets(game, times, uid, date) {
   const exchange = times === 'exchange', kind = exchange ? 'x' : 't';
   const got = [], patch = {};
-  if (game.damaged || (exchange && game.nuts < COST)) return { got, patch };
+  if (game.damaged || (exchange && (game.nuts < COST || !game.numbered))) return { got, patch }; // 교환은 뽑기권을 한 장이라도 쓴 다음부터
   const pickup = pickupOf(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
   for (let i = 1; i <= (exchange ? 1 : times); i++) {
     const number = (exchange ? game.exchanged : game.numbered) + i;
@@ -170,7 +171,7 @@ const validPull = p => !!rani(p?.id) && (p.at === undefined || isDateKey(p.at)) 
 const validGift = ({ gift, sample }) => gift === undefined || (Number.isSafeInteger(gift) && (gift >= 0 || sample != null));
 export function validGameSettings(settings) {
   return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged
-    && Object.entries(settings).every(([k, v]) => !k.startsWith('pair_') || validClaim(k, v));
+    && Object.entries(settings).every(([k, v]) => (k.startsWith('pair_') ? validClaim(k, v) : !/^trip_[db]_/.test(k) || validTrip(k, v)));
 }
 // 예전 도감과 잔액은 복구용으로만 읽는다. 원본과 백업을 덮어쓰지 않는다.
 export function readArchive(settings) {
@@ -238,7 +239,7 @@ export function readGame(settings) {
     }
     if (!slots.has(number)) slots.set(number, p);
   }
-  const pulls = [], after = new Map(), balances = new Map();
+  const pulls = [], after = new Map(), balances = new Map(), wins = winDates(settings); // 원정 보스를 이기고 받은 도토리
   let numbered = 0, exchanged = 0, nuts = 0;
   for (const [i, p] of tickets) {
     if (++numbered !== i) damaged = true;
@@ -246,7 +247,7 @@ export function readGame(settings) {
     balances.set(i, nuts);
   }
   for (const [i, p] of swaps) {
-    if (++exchanged !== i || !(balances.get(p.after) >= i * COST)) { damaged = true; continue; }
+    if (++exchanged !== i || !(balances.get(p.after) + PRIZE * wins.filter(d => d <= p.at).length >= i * COST)) { damaged = true; continue; }
     if (!after.has(p.after)) after.set(p.after, []);
     after.get(p.after).push(p);
     nuts -= COST;
@@ -255,7 +256,8 @@ export function readGame(settings) {
     if (p.id) pulls.push(p);
     pulls.push(...(after.get(i) ?? []));
   }
+  nuts += PRIZE * wins.length;
   const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) => isSeasonClaim(k, settings)));
   const lead = pulls.some(p => p.id === settings.acornLead) ? settings.acornLead : null;
-  return { pulls, lead, numbered, exchanged, nuts, ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
+  return { pulls, lead, numbered, exchanged, nuts, ...(settings.sample && settings.extra && { extra: settings.extra }), ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
 }

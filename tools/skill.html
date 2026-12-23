@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>기술 보기</title><base href="../"><style>@font-face{font-family:'Sign';src:url(assets/fonts/sign.woff2)}@font-face{font-family:'NSR';font-weight:800;src:url(assets/fonts/NanumSquareRoundEB.woff2)}body{margin:0;background:#555}#a{position:relative;width:390px;height:400px}</style><div id="a"><canvas id="c" style="width:390px;height:400px"></canvas></div>
+<script type="module">
+import { Fx, cast, starOf, CUTIN } from '../src/ui/skill-fx.js';
+const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; });
+await document.fonts.load('20px Sign', '꽤액어명'); await document.fonts.load('800 20px NSR', '20');
+const foe = await load('assets/stickers/foe-alarm.webp');
+// 기술 하나를 여러 순간으로 나눠 그린다.
+window.strip = async (id, n = 6, big = false) => { const me = await load(`assets/stickers/${id === 'me' ? 'stage-3' : `rani-${id}`}.webp`), f = new Fx(document.getElementById('c')); f.raf = 1; f.pics.set(id, me); f.t = 0; const a = { x: 150, y: 290 }, b = { x: 285, y: 118 }, r = cast(f, id, a, b, { big, first: false });
+  const o = document.createElement('canvas'), w = 260, h = 267; o.width = w * n; o.height = h; const g = o.getContext('2d'); for (let i = 0; i < n; i++) { f.t = (r.hit + 260) * ((i + 0.55) / n); f.paint(); const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#93d3f6'); s.addColorStop(.6, '#c9e9f8'); s.addColorStop(.62, '#f3d6b5'); g.fillStyle = s; g.fillRect(i * w, 0, w - 3, h); g.save(); g.beginPath(); g.rect(i * w, 0, w - 3, h); g.clip(); g.translate(i * w, 0); g.scale(w / 390, w / 390); g.drawImage(foe, 187, 20, 196, 196); g.drawImage(me, 98, 238, 104, 104); g.drawImage(f.c, 0, 0, 390, 400); g.restore(); } f.items = []; return o.toDataURL('image/jpeg', .85); };
+window.ready = true;
+</script>

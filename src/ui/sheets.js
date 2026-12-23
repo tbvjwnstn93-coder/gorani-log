@@ -1,3 +1,4 @@
+import { TripNudge, TripScreen } from './trip.js';
 import { html, useMemo, useState } from '../../vendor/preact.js';
 import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay } from '../data/store.js';
 import { addDays, agoText, durationText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
@@ -23,7 +24,7 @@ import { PasswordSheet } from './login.js';
 import { CardioSheet, Earned, ProteinSheet } from './care.js';
 import { OddsSheet, RaniSheet } from './draw-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, friends: FriendsSheet, password: PasswordSheet, rani: RaniSheet, odds: OddsSheet, friend: FriendSheet, cardio: CardioSheet, protein: ProteinSheet };
+const VIEWS = { trip: TripScreen, picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, friends: FriendsSheet, password: PasswordSheet, rani: RaniSheet, odds: OddsSheet, friend: FriendSheet, cardio: CardioSheet, protein: ProteinSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
@@ -216,6 +217,7 @@ function SummarySheet() {
       ${s.volume > 0 && html`<p class="sum-total">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${many > 1 ? html`, 고라니 <b>${many.toLocaleString()}마리</b>를 들었어요` : '을 들었어요'}</p>`}
     </div>
     <${Earned} day=${day} />
+    ${isToday && html`<${TripNudge} />`}
     ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.kind + g.at}><${Sticker} name=${g.kind === 'hurdle' ? `hurdle-${g.id}` : `stage-${STAGES.findIndex(x => x.at === g.at)}`} size=${64} /><span>${g.kind === 'hurdle' ? html`<b>${josa(g.name, '을', '를')}</b> 뛰어넘었어요` : html`<b>${josa(g.name, '이', '가')}</b> 됐어요`}</span></p>`)}</div>`}
     ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">신기록</b><span>${catalog.value[r.ex]?.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 세트 수와 보내는 글에는 안 들어가요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}

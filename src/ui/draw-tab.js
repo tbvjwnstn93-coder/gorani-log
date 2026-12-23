@@ -9,6 +9,7 @@ import { Sheet, Sticker, cx } from './bits.js';
 import { josa, skyOf } from './field-tab.js';
 import { brag } from './friend-link.js';
 import { PairRules } from './pair.js';
+import { SkillShow } from './trip.js';
 
 // 뽑은 기록을 서버에서 다 받기 전에는 몇 장 남았는지 알 수 없으므로 0장으로 둔다.
 const known = computed(() => status.value.ready && status.value.meta);
@@ -64,7 +65,7 @@ export function RaniSheet({ id, peek }) {
   return html`<${Sheet} title=${r.name} foot=${n > 0 && html`<button class="btn primary wide" disabled=${lead} onClick=${() => { saveSettings({ acornLead: id }); closeSheet(); say(`${josa(r.name, '이', '가')} 뽑기 화면에서 맞아 줄 거예요`); }}>${lead ? '지금 대표 라니예요' : '대표 라니로 고르기'}</button>`}>
     <div class="rani-card" data-star=${r.star}><${Sticker} name=${`rani-${id}`} size=${230} /><${Stars} n=${r.star} size=${28} /></div>
     <p class="says">${r.says}</p>
-    ${n > 0 ? html`<dl class="facts"><div><dt>처음 만난 날</dt><dd>${first ? longDate(first) : '오늘'}</dd></div><div><dt>돌파</dt><dd class="break">${Array.from({ length: MAX_COPY - 1 }, (_, i) => html`<i class=${cx(n > i + 1 && 'on')}></i>`)} ${Math.min(MAX_COPY, n) - 1} / ${MAX_COPY - 1}</dd></div><div data-tone=${toneOf(r.part)}><dt>잘하는 부위</dt><dd><i class="dot"></i> ${r.part}, ${m.crop}</dd></div></dl>`
+    ${n > 0 ? html`<dl class="facts"><div><dt>처음 만난 날</dt><dd>${first ? longDate(first) : '오늘'}</dd></div><div><dt>돌파</dt><dd class="break">${Array.from({ length: MAX_COPY - 1 }, (_, i) => html`<i class=${cx(n > i + 1 && 'on')}></i>`)} ${Math.min(MAX_COPY, n) - 1} / ${MAX_COPY - 1}</dd></div><div data-tone=${toneOf(r.part)}><dt>잘하는 부위</dt><dd><i class="dot"></i> ${r.part}, ${m.crop}</dd></div></dl><${SkillShow} id=${id} />`
       : html`<p class="quiet mid">${peek ? '아직 못 만났어요. 별 다섯이 나오면 절반은 이 라니예요.' : '아직 못 만났어요.'}</p>`}
   <//>`;
 }
@@ -75,7 +76,7 @@ export function OddsSheet() {
     <h3 class="list-title">두 번째 뽑기부터</h3>
     <dl class="facts"><div><dt>도토리 1개</dt><dd>${RATE.one}%</dd></div><div><dt>도토리 3개</dt><dd>${RATE.three}%</dd></div>
       ${[3, 4, 5].map(n => html`<div key=${n}><dt><${Stars} n=${n} /></dt><dd>${RATE[n]}%</dd></div>`)}</dl>
-    <ul class="rules"><li>도토리 ${COST}개로 뽑으면 라니가 꼭 나와요. 별 셋 ${EXCHANGE[3]}%, 별 넷 ${EXCHANGE[4]}%, 별 다섯 ${EXCHANGE[5]}%예요. 뽑기권은 그대로예요.</li>
+    <ul class="rules"><li>도토리 ${COST}개로 뽑으면 라니가 꼭 나와요. 도토리는 뽑기와 주간 원정의 보스에게서 받아요. 별 셋 ${EXCHANGE[3]}%, 별 넷 ${EXCHANGE[4]}%, 별 다섯 ${EXCHANGE[5]}%예요. 뽑기권은 그대로예요.</li>
       <li>별 다섯의 절반은 이달의 라니예요. 아니었으면 다음 별 다섯은 꼭 이달의 라니예요.</li>
       <li>같은 라니가 또 나오면 세 번까지 돌파해요.</li>
       <li>처음엔 한 마리가 나와요. ${Number(SINCE.slice(5, 7))}월 ${Number(SINCE.slice(8))}일부터 운동한 날이 ${UNLOCK.slice(1).join('일, ')}일이 될 때마다 한 자리씩 늘어요.</li></ul>
@@ -101,6 +102,7 @@ export function pull(times) {
   if (g.damaged) { say('뽑기 기록을 확인할 수 없어요. 더보기에서 먼저 백업해 주세요.'); return; }
   if (!known.value || !user.value?.uid) { say('기록을 다 불러온 다음에 뽑을 수 있어요'); return; }
   if (exchange && g.nuts < COST) return;
+  if (exchange && !g.numbered) { say('뽑기권을 한 장 먼저 쓴 다음에 바꿀 수 있어요'); return; }
   if (!exchange && tickets() < times) { say('뽑기권이 모자라요. 오늘 한 걸 적으면 받아요.'); return; }
   const have = owned(g.pulls), { got, patch } = drawTickets(g, times, user.value.uid, today.value);
   // 연출 중에 앱을 꺼도 잃어버리지 않게 먼저 저장한다.
