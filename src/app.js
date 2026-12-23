@@ -1,11 +1,12 @@
 import { html, render, signal, useEffect } from '../vendor/preact.js';
 import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
-import { closeAll, demo, goDay, hush, openSheet, say, sheets, tab, tickDay, toast, today, touch, user } from './ui/state.js';
+import { closeAll, demo, finishedAt, goDay, hush, openSheet, say, sheets, tab, tickDay, toast, today, touch, user } from './ui/state.js';
 import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
-import { FieldTab } from './ui/field-tab.js';
+import { FieldTab, closeStage } from './ui/field-tab.js';
+import { isTraining } from './lib/workout.js';
 import { RunBar, parkRun, resumeRun } from './ui/care.js';
 import { clearDraw, DrawTab, PullStage, tickets } from './ui/draw-tab.js';
 import { Login, loginError } from './ui/login.js';
@@ -16,7 +17,7 @@ import { Pad } from './ui/pad.js';
 import { stopRest, TimerBar } from './ui/timer.js';
 
 const online = signal(navigator.onLine);
-const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+const TABS = [['field', '고라니', 'gorani', FieldTab], ['log', '기록', 'dumbbell', LogTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
 
 // 맨 위 띠의 색을 바로 아래 보이는 것에 맞춘다. 하늘이 다 올라가면 바탕색으로 돌아온다.
 function paintEdge() {
@@ -37,7 +38,6 @@ function App() {
     <div class=${cx('app', sheets.value.length && 'under')} data-tab=${tab.value}>
       <${NetNote} />
       <main id="main">${waiting ? html`<div class="splash inner"><${Sticker} name="graze" size=${140} /><p>기록을 불러오는 중</p></div>` : html`<${View} onSignOut=${leave} />`}</main>
-      ${!waiting && status.value.ready && tab.value === 'log' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
       <${TimerBar} /><${RunBar} />
       <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} />${id === 'draw' && tab.value !== 'draw' && tickets() > 0 && html`<i class="badge">${Math.min(99, tickets())}</i>`}</span>${tabName(id, label)}</button>`)}</nav>
     </div>
@@ -55,10 +55,6 @@ function NetNote() {
   return null;
 }
 
-function FirstRun() {
-  return html`<section class="first"><h2>트레이닝 버디에 적던 기록이 있나요?</h2><p>백업 파일을 가져오면 지난 무게와 횟수가 그대로 채워지고, 고라니도 그만큼 자라요.</p><button class="btn primary wide" onClick=${() => openSheet('import')}><${Icon} name="upload" /> 기록 가져오기</button></section>`;
-}
-
 function Toast() {
   const t = toast.value;
   return html`<div class="toast-spot" aria-live="polite">${t && html`<div class="toast" key=${t.id}><span>${t.text}</span>${t.action && html`<button onClick=${() => { hush(); t.action(); }}>${t.label}</button>`}</div>`}</div>`;
@@ -66,9 +62,13 @@ function Toast() {
 
 // 이전 사용자의 입력창, 되돌리기, 타이머를 다음 세션에 남기지 않는다.
 function clearSessionUI() {
-  hush(); clearDraw(); stopRest(); parkRun(); closeAll(); goDay(today.value);
+  hush(); clearDraw(); stopRest(); parkRun(); closeAll(); closeStage(); goDay(today.value);
+  tab.value = 'field';
   document.documentElement.classList.remove('resting');
 }
+
+// 운동하던 중에 앱이 꺼졌다 켜졌으면 밭을 거치지 않고 바로 이어서 적게 한다.
+const resume = () => { if (isTraining(days.value[today.value], Date.now(), finishedAt())) tab.value = 'log'; };
 
 let stopWatching;
 async function startDemo(empty = false) {
@@ -79,10 +79,10 @@ async function startDemo(empty = false) {
   await m.startDemo({ empty });
   sessionStorage.setItem('gorani-log:demo', '1');
   user.value = { uid: 'demo', displayName: '' };
+  resume();
 }
 
 async function leave() {
-  tab.value = 'log';
   if (demo.value) {
     const m = await import('./data/demo.js');
     await m.endDemo();
@@ -105,7 +105,7 @@ async function boot() {
   if (ask != null || sessionStorage.getItem('gorani-log:demo')) { await startDemo(ask === 'empty'); return; }
   // 지난번에 쓰던 사람이면 로그인 확인을 기다리지 않고 기기에 남은 기록부터 보여 준다.
   const last = cloud.lastUser();
-  if (last && await cloud.openCache(last.uid)) { user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
+  if (last && await cloud.openCache(last.uid)) { user.value = { uid: last.uid, displayName: last.name, email: last.email }; resume(); }
   try {
     stopWatching = await cloud.watchUser(async u => {
       if (demo.value) return;

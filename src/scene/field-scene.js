@@ -166,11 +166,22 @@ export async function mountField(canvas, first, { onTap = () => {}, reduced = fa
 
   fit(); wear(); crops.set(info.sets, 0, reduced || still ? 'none' : 'all');
   if (reduced || still) { me.next = Infinity; step(reduced ? 3.2 : 0.001); } else step(0.001);
+  // 첫 장면을 그리다가 화면이 멎지 않게 셰이더부터 뒤에서 준비한다.
+  aim(); await Promise.race([renderer.compileAsync(scene, cam), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
   draw();
-  if (!still) raf = requestAnimationFrame(frame);
+  const play = () => { if (!dead && !raf && !still) { lastT = 0; raf = requestAnimationFrame(frame); } };
+  play();
 
   return {
     update(next) { if (dead) return; info = next; wear(); crops.set(info.sets, t, reduced ? 'none' : 'new'); if (reduced) { step(0.001); draw(); } wake(); },
+    play() { goHome(); zoom = 1; look.copy(HOME); yaw = yawTo = 0; fit(); draw(); play(); }, pause() { cancelAnimationFrame(raf); raf = 0; },
+    // 다가가지 않은 모습의 사진. 바탕은 투명하다.
+    photo(width = 780) {
+      const was = [zoom, look.clone(), yaw]; zoom = 1; look.copy(HOME); yaw = 0; draw();
+      const c = document.createElement('canvas'), k = Math.min(1, width / canvas.width); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      zoom = was[0]; look.copy(was[1]); yaw = was[2]; return c.toDataURL('image/webp', 0.86);
+    },
+    head() { const p = me.g.position; aim(HOME, 1, 0); const h = V(p.x, 1.6 * me.k / K, p.z).project(cam); aim(); return { kind: 'gorani', id: 'gorani', x: Math.min(72, Math.max(28, (h.x + 1) * 50)), y: Math.min(96, Math.max(22, (1 - h.y) * 50)) }; },
     // 그림을 점검하거나 찍을 때 쓰는 손잡이
     seek(s) { step(s); draw(); }, go, cry(s = 1.5) { me.cry = t + s; }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     stop() {

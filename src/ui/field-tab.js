@@ -1,11 +1,13 @@
 import { computed, html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
-import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
+import { catalog, days, progress, saveSettings, settings, status } from '../data/store.js';
+import { kv } from '../data/kv.js';
+import { Checks } from './care.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
 import { HURDLES, NAMES, NAME_MAX, STAGES, goranis, isXmas } from '../lib/field.js';
-import { dayMuscles } from '../lib/workout.js';
-import { closeAll, closeSheet, openSheet, say, tab, today } from './state.js';
+import { dayMuscles, dayStats, isDone, isTraining } from '../lib/workout.js';
+import { closeAll, closeSheet, demo, finishedAt, goDay, openSheet, say, tab, today } from './state.js';
 import { FRIENDS, friendsOf, rani, readGame } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
@@ -26,6 +28,8 @@ export function FieldTab() {
       <header class="land-head"><h1><button aria-label=${`${name}, 이름 바꾸기`} onClick=${() => openSheet('name')}>${name}<${Icon} name="pencil" size=${20} /></button></h1><p>운동 ${p.workouts}일째<br /><b>${p.stage.name}</b></p></header>
       <${Scene} p=${p} />
     </div>
+    <${Today} />
+    <${FirstRun} />
     <${Friends} />
     <${Next} p=${p} />
     <${Week} />
@@ -35,31 +39,94 @@ export function FieldTab() {
   </div>`;
 }
 
+// 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
+const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
+// 3D가 준비되기 전에는 지난번 밭의 사진을, 처음 여는 기기에서는 계절에 맞는 빈 밭 사진을 보여 준다.
+const PHOTO = 'field-photo', first = () => ({ url: `assets/field-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`, sky: 'day' });
+const skyNow = () => skyOf(new Date().getHours());
+if (globalThis.document) {
+  kv.get(PHOTO).then(v => { if (v?.url) stage.photo ??= v; }).catch(() => {});
+  // 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
+  for (const f of ['vendor/three.js', ...['field-scene', 'field', 'gorani', 'kit'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
+}
+function makeStage(info) {
+  if (stage.making) return stage.making;
+  const canvas = stage.canvas, mine = stage.making = import('../scene/field-scene.js')
+    .then(m => m.mountField(canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
+    .then(api => { if (stage.making !== mine) { api.stop(); throw new Error('그사이 로그아웃했다'); } return (stage.api = api); });
+  return mine;
+}
+// 로그아웃하면 다음 사람에게 앞사람의 밭이 보이지 않게 치운다.
+export function closeStage() {
+  stage.api?.stop(); stage.canvas?.remove();
+  Object.assign(stage, { canvas: null, api: null, making: null, photo: null, greeted: false });
+  kv.del(PHOTO);
+}
+function takePhoto() {
+  try { stage.photo = { url: stage.api.photo(), sky: skyNow() }; kv.set(PHOTO, stage.photo).catch(() => {}); } catch { /* 사진은 없어도 된다 */ }
+}
+
 function Scene({ p }) {
-  const canvas = useRef(null), api = useRef(null);
-  const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
+  const box = useRef(null);
+  const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo ?? first());
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
-  const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
   const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value };
+  const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
-    let dead = false;
-    import('../scene/field-scene.js').then(async m => {
-      if (dead) return;
-      api.current = await m.mountField(canvas.current, info, {
-        onTap: hit => setBubble(hit && { ...hit, ...lineFor(hit, latest.current.now, latest.current.p), key: Date.now() }),
-        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-      });
-      if (dead) api.current?.stop(); else setState('ready');
-    }).catch(() => setState('flat'));
-    return () => { dead = true; api.current?.stop(); api.current = null; };
+    let gone = false, timer;
+    stage.onTap = hit => setBubble(hit && { ...hit, ...lineFor(hit, latest.current.now, latest.current.p), key: Date.now() });
+    if (!stage.canvas) { stage.canvas = document.createElement('canvas'); stage.canvas.setAttribute('role', 'img'); stage.canvas.setAttribute('aria-label', '고라니 밭. 고라니와 밭을 누르면 말을 걸어요'); }
+    box.current.prepend(stage.canvas);
+    if (!stage.photo && !stage.api) kv.get(PHOTO).then(v => { if (v?.url && !gone && !stage.api) setPhoto(stage.photo = v); }).catch(() => {});
+    makeStage(info).then(api => {
+      if (gone) return;
+      api.update(latest.current.info); api.play(); setState('ready');
+      setTimeout(() => { if (!gone) setPhoto(null); }, 500);   // 3D가 다 떠오를 때까지 사진을 뒤에 깔아 둔다
+      if (stage.greeted) return;
+      stage.greeted = true;
+      timer = setTimeout(() => {
+        if (gone) return;
+        setBubble(b => b ?? { ...api.head(), name: settings.value.gorani, text: greeting(latest.current.now, latest.current.p), key: Date.now() });
+        timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600);
+      }, 900);
+    }).catch(() => { if (!gone) setState('flat'); });
+    const hide = () => { if (document.hidden && stage.api) takePhoto(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', hide); if (stage.api) { takePhoto(); stage.api.pause(); } stage.canvas?.remove(); };
   }, []);
-  useEffect(() => { api.current?.update(info); }, [JSON.stringify(info)]);
+  useEffect(() => { stage.api?.update(info); }, [JSON.stringify(info)]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.key]);
-  return html`<div class=${cx('scene', state)}>
-    ${state === 'flat' ? html`<${Sticker} name="graze" size=${240} alt="풀 뜯는 고라니" />` : html`<canvas ref=${canvas} aria-label="고라니 밭. 고라니와 밭을 누르면 말을 걸어요" role="img"></canvas>`}
-    ${state === 'loading' && html`<div class="scene-wait"><${Sticker} name="graze" size=${104} /><span>밭에 나가는 중</span></div>`}
-    ${bubble && html`<div class=${cx('bubble', bubble.loud && 'loud')} key=${bubble.key} style=${`left:${bubble.x}%;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
+  const dark = photo && (skyNow() === 'night') - (photo.sky === 'night'); // 낮에 찍은 사진을 밤에, 밤에 찍은 사진을 낮에 보일 때 밝기를 맞춘다
+  return html`<div class=${cx('scene', state)}><div class="scene-spot" ref=${box}></div>
+    ${state === 'flat' ? html`<${Sticker} name="graze" size=${240} alt="풀 뜯는 고라니" />` : photo && html`<img class=${cx('scene-photo', dark > 0 && 'dim', dark < 0 && 'lit')} src=${photo.url} alt="" />`}
+    ${bubble && html`<div class=${cx('bubble', bubble.loud && 'loud')} key=${bubble.key} style=${`--x:${bubble.x}cqw;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
+}
+
+// 앱을 열면 고라니가 먼저 한마디 한다.
+function greeting(now, p) {
+  const part = dayMuscles(days.value[today.value], catalog.value).find(x => x.m !== '유산소');
+  if (part) return `오늘 ${part.m} ${part.sets}세트. 풀맛이 좋아요.`;
+  if (!p.workouts) return '왔네요. 저 아직 아기예요. 같이 크라니.';
+  const last = rested()[0];
+  return last?.ago >= 3 ? `${last.m}, ${last.ago}일째 쉬었어요. 오늘 하라니?` : '왔네요. 오늘은 어디 하라니?';
+}
+const rested = () => Object.entries(lastTrained(days.value, catalog.value, today.value)).map(([m, v]) => ({ m, ago: v.ago })).filter(x => x.m !== '유산소' && x.ago >= 2 && x.ago < 40).sort((a, b) => b.ago - a.ago);
+
+// 밭 바로 아래: 기록하러 가기와 오늘 챙긴 것
+function Today() {
+  const key = today.value, day = days.value[key], s = dayStats(day), live = isTraining(day, Date.now(), finishedAt()), planned = day?.items?.some(it => it.sets.some(x => !isDone(x)));
+  const go = () => { goDay(key); scrollTo(0, 0); }, parts = dayMuscles(day, catalog.value).map(x => x.m).filter(m => m !== '유산소').slice(0, 2).join(', '), idle = rested().slice(0, 3);
+  const text = s.sets ? `오늘 ${[parts, `${s.sets}세트`].filter(Boolean).join(' ')}` : planned ? '' : idle.length ? `오래 쉰 부위: ${idle.map(x => `${x.m} ${x.ago}일`).join(', ')}` : '';
+  return html`<section class="today" aria-label="오늘">
+    <button class="btn primary big wide" onClick=${go}><${Icon} name="dumbbell" /> ${live || (planned && !s.sets) ? '이어서 하기' : s.sets ? '운동 더 적기' : '운동 시작하기'}</button>
+    ${text && html`<p>${text}</p>`}
+    <${Checks} date=${key} />
+  </section>`;
+}
+function FirstRun() {
+  if (demo.value || !status.value.ready || Object.keys(days.value).length) return null;
+  return html`<section class="first"><h2>트레이닝 버디에 적던 기록이 있나요?</h2><p>백업 파일을 가져오면 지난 무게와 횟수가 그대로 채워지고, 고라니도 그만큼 자라요.</p><button class="btn primary wide" onClick=${() => openSheet('import')}><${Icon} name="upload" /> 기록 가져오기</button></section>`;
 }
 
 function lineFor(hit, now, p) {
