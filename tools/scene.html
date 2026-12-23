@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>밭 점검</title>
+<style>@font-face{font-family:'Sign';src:url(../assets/fonts/sign.woff2)}html,body{margin:0;background:linear-gradient(#8fd0f5,#d9f1fb)}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="module">
+// 밭 장면만 따로 보는 화면. ?n=운동일수&hour=시각&month=월
+import { mountField } from '../src/scene/field-scene.js';
+import { STAGES, HURDLES } from '../src/lib/field.js';
+const q = new URLSearchParams(location.search), n = Number(q.get('n') ?? 40);
+const info = { stage: STAGES.findLast(s => n >= s.at), hurdle: q.get('hurdle') ?? HURDLES.findLast(h => n >= h.at)?.id ?? null, sets: { 가슴: 13, 등: 20, 어깨: 7, 하체: 17, 둔근: 3, 이두: 9, 삼두: 6, 복근: 4, 유산소: 0 }, workouts: n, risen: 21, hour: Number(q.get('hour') ?? 14), month: Number(q.get('month') ?? 12) };
+window.scene = await mountField(document.getElementById('c'), info, { still: q.has('still'), onTap: h => { window.hit = h; } });
+window.info = info; window.ready = true;
+</script>

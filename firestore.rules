@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 내 기록은 users/{내 uid}/ 아래에만 저장하고, 로그인한 본인만 읽고 쓴다.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // 그 밖의 경로는 모두 막는다.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "gorani-log",
+  "private": true,
+  "type": "module",
+  "description": "운동 기록 앱. 빌드 없이 GitHub Pages에서 바로 열립니다.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "release": "node tools/release.mjs"
+  }
+}

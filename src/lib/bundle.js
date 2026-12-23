@@ -1,0 +1,51 @@
+import { BUDDY_FORMAT, convertBuddy } from './buddy-import.js';
+import { sameName } from './search.js';
+import { hasWorkout, isBlank } from './workout.js';
+
+export const BACKUP_SCHEMA = 'gorani-log.backup.v1';
+
+export function makeBackup({ days, catalog, settings, routines }, now = new Date()) {
+  return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings, routines };
+}
+
+// 이 앱의 백업 파일과 트레이닝 버디의 백업 파일을 모두 읽는다.
+export function readBundle(json) {
+  if (json?.format === BUDDY_FORMAT) return { from: 'buddy', routines: {}, ...convertBuddy(json) };
+  if (json?.schema === BACKUP_SCHEMA && json.days && json.catalog) {
+    const dates = Object.keys(json.days).filter(d => hasWorkout(json.days[d])).sort();
+    const sets = dates.reduce((n, d) => n + json.days[d].items.reduce((a, it) => a + it.sets.filter(s => s.ok).length, 0), 0);
+    return {
+      from: 'backup', days: json.days, catalog: json.catalog, settings: json.settings ?? {}, routines: json.routines ?? {},
+      report: { days: dates.length, sets, from: dates[0] ?? null, to: dates.at(-1) ?? null },
+    };
+  }
+  throw new Error('읽을 수 없는 파일이에요. 트레이닝 버디나 이 앱에서 받은 백업 파일을 골라 주세요.');
+}
+
+// 지금 기록에 합친다. 이미 기록이 있는 날과 내가 고친 종목은 건드리지 않는다.
+// 이름이 같은 종목과 헬스장은 번호가 달라도 하나로 본다. 그래야 지난 무게가 이어진다. (덮어쓰기는 파일 그대로 되돌린다.)
+export function mergePlan(current, bundle, { overwrite = false } = {}) {
+  const inGyms = bundle.settings?.gyms ?? [], myGyms = current.settings.gyms ?? [], sameEx = {}, sameGym = {};
+  if (!overwrite) {
+    const mine = Object.values(current.catalog).filter(ex => !ex.off);
+    for (const [id, ex] of Object.entries(bundle.catalog)) { const twin = !current.catalog[id] && mine.find(x => sameName(x.name, ex.name)); if (twin) sameEx[id] = twin.id; }
+    for (const g of inGyms) { const twin = !myGyms.some(x => x.id === g.id) && myGyms.find(x => sameName(x.name, g.name)); if (twin) sameGym[g.id] = twin.id; }
+  }
+  const gymOf = id => sameGym[id] ?? id, exOf = id => sameEx[id] ?? id;
+  const items = list => list.map(it => (sameEx[it.ex] ? { ...it, ex: exOf(it.ex) } : it));
+
+  const days = {}, skipped = [];
+  for (const [date, day] of Object.entries(bundle.days)) {
+    if (!overwrite && !isBlank(current.days[date])) { skipped.push(date); continue; }
+    days[date] = { ...day, gym: gymOf(day.gym ?? null), items: items(day.items) };
+  }
+  const catalog = {};
+  for (const [id, ex] of Object.entries(bundle.catalog)) if (!sameEx[id] && (overwrite || !current.catalog[id])) catalog[id] = ex.gyms?.some(g => sameGym[g]) ? { ...ex, gyms: [...new Set(ex.gyms.map(gymOf))] } : ex;
+  const routines = {};
+  for (const [id, r] of Object.entries(bundle.routines ?? {})) if (overwrite || !current.routines[id]) routines[id] = { ...r, ...(r.items && { items: items(r.items) }) };
+
+  const settings = {}, newGyms = inGyms.filter(g => !sameGym[g.id] && !myGyms.some(x => x.id === g.id));
+  if (newGyms.length) settings.gyms = [...myGyms, ...newGyms];
+  for (const [k, v] of Object.entries(bundle.settings ?? {})) if (k !== 'gyms' && (overwrite || current.settings[k] === undefined)) settings[k] = v;
+  return { days, catalog, routines, settings, skipped };
+}

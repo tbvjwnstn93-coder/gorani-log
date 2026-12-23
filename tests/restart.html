@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>운동하라니 / 기기 저장 회귀 검사</title>
+<style>body{max-width:60em;margin:4em auto;font:16px/1.7 system-ui}pre{white-space:pre-wrap}iframe{border:0;width:1px;height:1px}</style>
+<h2>운동하라니 / 기기 저장 회귀 검사</h2>
+<pre id="result"></pre>
+<script type="module">
+// 별도 포트에서 node tools/serve.mjs 8173 실행.
+// http://127.0.0.1:8173/tests/restart.html 에서 연다. 계정이나 서버에 접속하지 않는다.
+// 각 프레임은 별도 모듈 상태를 가지며 실제 IndexedDB만 공유한다.
+// 화면 종료 이벤트에 의존할 수 없는 상황을 모사하기 위해 app.js는 실행하지 않는다.
+const output = document.getElementById('result');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const report = line => { output.textContent += line + '\n'; };
+const date = '2098-04-02';
+const item = { k: 'sample', ex: 'sample', sets: [{ w: 17, r: 8, rir: 2, ok: 1 }] };
+const equal = day => JSON.stringify(day?.items) === JSON.stringify([item]);
+const here = new URL(location.href);
+const frame = here.searchParams.get('frame');
+if (!['localhost', '127.0.0.1'].includes(here.hostname)) throw Error('로컬에서만 실행하세요.');
+
+if (frame) {
+  try {
+    const S = await import('/src/data/store.js');
+    const C = await import('/src/data/cloud.js');
+    await C.openCache('test-restart-' + frame);
+    window.fixture = S;
+  } catch (error) { window.fixtureError = String(error); }
+} else {
+  async function open(id) {
+    const el = document.createElement('iframe');
+    el.src = '?frame=' + id;
+    document.body.append(el);
+    for (let i = 0; i < 300; i++) {
+      await wait(10);
+      if (el.contentWindow.fixtureError) throw Error(el.contentWindow.fixtureError);
+      if (el.contentWindow.fixture) return [el, el.contentWindow.fixture];
+    }
+    throw Error('캐시 열기 시간 초과');
+  }
+
+  async function scenario(mode) {
+    const id = crypto.randomUUID();
+    const [first, S] = await open(id);
+    let count = 0;
+    if (mode !== 'offline') {
+      S.attachBackend({ saveDay: () => {
+        count++;
+        if (mode === 'reject') return Promise.reject(new Error('synthetic failure'));
+        return new Promise(() => {});
+      } });
+    }
+    const start = performance.now();
+    S.updateDay(date, d => d.items.push(structuredClone(item)), { delay: 5 });
+    await wait(mode === 'offline' ? 100 : 520);
+    first.remove();
+    const elapsed = Math.round(performance.now() - start);
+    if (mode === 'offline' && elapsed >= 300) throw Error('300ms 초과, 활성 탭에서 다시 검사하세요.');
+    if (mode !== 'offline' && !count) throw Error('서버 저장 요청이 시작되지 않았어요.');
+
+    const [next, T] = await open(id);
+    const restored = equal(T.days.value[date]);
+    const pending = T.dirtyDates().includes(date);
+    T.receiveDays([], { full: true });
+    const afterFull = equal(T.days.value[date]);
+    const sent = [];
+    T.attachBackend({ saveDay: async (d, day) => sent.push([d, day]) });
+    await wait(120);
+    const synced = sent.length === 1 && sent[0][0] === date && equal(sent[0][1]) && !T.dirtyDates().includes(date);
+    const { kv } = await import('/src/data/kv.js');
+    await kv.del('state:test-restart-' + id);
+    localStorage.removeItem('gorani-log:pending:test-restart-' + id);
+    next.remove();
+    const passed = restored && pending && afterFull && synced;
+    const name = {offline:'오프라인 입력 직후', pending:'응답 대기 중', reject:'저장 거절 후'}[mode];
+    report((passed ? 'PASS' : 'FAIL') + ' / ' + name + ' (' + elapsed + 'ms) / ' +
+      '복원 ' + restored + ', 미전송 표시 ' + pending + ', 빈 서버 목록 수신 후 보존 ' + afterFull + ', 재전송 및 확인 ' + synced);
+    return passed;
+  }
+  try {
+    let ok = 0;
+    for (const mode of ['offline', 'pending', 'reject']) ok += Number(await scenario(mode));
+    report('통과 ' + ok + '/3');
+    document.title = ok === 3 ? 'PASS' : 'FAIL';
+  } catch (error) { report('ERROR ' + error); document.title = 'ERROR'; }
+}
+</script>
+</html>
