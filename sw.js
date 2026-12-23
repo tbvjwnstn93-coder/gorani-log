@@ -1,6 +1,6 @@
 // 인터넷이 없어도 열리게 앱 파일을 기기에 담아 둔다. 기록 자체는 여기서 다루지 않는다(Firestore와 기기 저장소가 맡는다).
 // VERSION과 FILES는 npm run release가 채운다. 손으로 고치지 않는다.
-const VERSION = '26.12.23-5d0ba';
+const VERSION = '26.12.24-91262';
 const FILES = [
   './',
   'assets/field-autumn.webp',
@@ -111,6 +111,7 @@ const FILES = [
   'src/lib/history.js',
   'src/lib/login-id.js',
   'src/lib/muscles.js',
+  'src/lib/pair.js',
   'src/lib/records.js',
   'src/lib/search.js',
   'src/lib/share-text.js',
@@ -138,6 +139,7 @@ const FILES = [
   'src/ui/login.js',
   'src/ui/more.js',
   'src/ui/pad.js',
+  'src/ui/pair.js',
   'src/ui/part-bars.js',
   'src/ui/picker.js',
   'src/ui/sheets.js',
