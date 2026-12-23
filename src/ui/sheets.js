@@ -1,5 +1,5 @@
 import { html, useMemo, useState } from '../../vendor/preact.js';
-import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay, progress } from '../data/store.js';
+import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay } from '../data/store.js';
 import { addDays, agoText, durationText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
 import { bests, e1rm } from '../lib/history.js';
 import { recordSummary } from '../lib/records.js';
@@ -18,7 +18,7 @@ import { gymShort } from './log.js';
 import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { FriendSheet } from './friend.js';
-import { FriendsSheet, NameSheet, josa } from './field-tab.js';
+import { FriendsSheet, NameSheet, growth, josa } from './field-tab.js';
 import { PasswordSheet } from './login.js';
 import { CardioSheet, Earned, ProteinSheet } from './care.js';
 import { OddsSheet, RaniSheet } from './draw-tab.js';
@@ -199,8 +199,8 @@ function SummarySheet() {
   if (!day) return null;
   const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {};
   const risen = recordSummary(rec);
-  const p = progress.value, isToday = key === today.value;
-  const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length;
+  const p = growth.value, isToday = key === today.value;
+  const nth = isToday ? p.workouts : Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length;
   const gifts = isToday ? unlockedAt(nth) : [];
   const undone = day.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
   const includeDayMemo = !!day.memo?.trim() && sharedMemo === day.memo;

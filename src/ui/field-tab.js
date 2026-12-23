@@ -1,11 +1,11 @@
 import { computed, html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
-import { catalog, days, progress, saveSettings, settings, status } from '../data/store.js';
+import { catalog, days, progress, records, saveSettings, settings, status } from '../data/store.js';
 import { kv } from '../data/kv.js';
 import { Checks } from './care.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { muscle, muscleOfSub, toneOf } from '../lib/muscles.js';
-import { HURDLES, NAMES, NAME_MAX, STAGES, goranis, isXmas } from '../lib/field.js';
+import { HURDLES, NAMES, NAME_MAX, STAGES, fieldProgress, goranis, isXmas } from '../lib/field.js';
 import { dayMuscles, dayStats, isDone, isTraining } from '../lib/workout.js';
 import { closeAll, closeSheet, demo, finishedAt, goDay, openSheet, say, tab, today, user } from './state.js';
 import { FRIENDS, friendsOf, rani, readGame } from '../lib/gacha.js';
@@ -14,6 +14,14 @@ import { Sheet, Sticker, cx } from './bits.js';
 import { FriendCard } from './friend.js';
 import { view } from './friend-link.js';
 import { PartBars } from './part-bars.js';
+
+// 미리 적어 둔 다음 날 기록은 달력과 백업에 남기고, 밭에는 앱 날짜가 넘어간 뒤 반영한다.
+export const fieldDays = computed(() => {
+  const all = days.value, end = today.value;
+  if (!Object.keys(all).some(key => key > end)) return all;
+  return Object.fromEntries(Object.entries(all).filter(([key]) => key <= end));
+});
+export const growth = computed(() => fieldDays.value === days.value ? progress.value : fieldProgress(fieldDays.value, records.value));
 
 const friends = computed(() => friendsOf(readGame(settings.value).pulls, settings.value.friends));
 const week = signal(0);            // 0은 이번 주, -1은 지난주
@@ -24,7 +32,7 @@ export const josa = (w, a, b) => w + (hasEnd(w) ? a : b);
 export const skyOf = h => (h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night');
 
 export function FieldTab() {
-  const p = progress.value, name = settings.value.gorani;
+  const p = growth.value, name = settings.value.gorani;
   return html`<div class="field-tab">
     <div class="land" data-sky=${skyOf(new Date().getHours())}>
       <header class="land-head"><h1><button aria-label=${`${name}, 이름 바꾸기`} onClick=${() => openSheet('name')}>${name}<${Icon} name="pencil" size=${20} /></button></h1><p>운동 ${p.workouts}일째<br /><b>${p.stage.name}</b></p></header>
@@ -72,7 +80,7 @@ export function closeStage() {
 function Scene({ p }) {
   const box = useRef(null);
   const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo ?? first());
-  const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
+  const now = weeklySets(fieldDays.value, catalog.value, today.value, settings.value.weekStart), clock = new Date();
   const info = { stage: p.stage, hurdle: p.hurdle?.id ?? null, sets: now.main, workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, hour: clock.getHours(), month: clock.getMonth() + 1, xmas: isXmas(clock), friends: friends.value, spots: settings.value.spots ?? {} };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
@@ -200,8 +208,8 @@ function Next({ p }) {
 
 function Week() {
   const s = settings.value, anchor = addDays(today.value, week.value * 7);
-  const now = useMemo(() => weeklySets(days.value, catalog.value, anchor, s.weekStart), [days.value, catalog.value, anchor, s.weekStart]);
-  const before = useMemo(() => weeklySets(days.value, catalog.value, addDays(anchor, -7), s.weekStart), [days.value, catalog.value, anchor, s.weekStart]);
+  const now = useMemo(() => weeklySets(fieldDays.value, catalog.value, anchor, s.weekStart), [fieldDays.value, catalog.value, anchor, s.weekStart]);
+  const before = useMemo(() => weeklySets(fieldDays.value, catalog.value, addDays(anchor, -7), s.weekStart), [fieldDays.value, catalog.value, anchor, s.weekStart]);
   const goals = goalProgress(s.goals, now.sub), ago = lastTrained(days.value, catalog.value, today.value);
   const title = week.value === 0 ? '이번 주' : week.value === -1 ? '지난주' : `${-week.value}주 전`;
   return html`<section class="week-box">
