@@ -65,6 +65,12 @@ export function openBoard({ fb, db, uid }, now = () => Date.now()) {
     // 예전에 읽은 별명으로 친구가 바꾼 값을 덮지 않는다.
     setGoal: (code, _board, goal) => soon(fb.setDoc(board(code), { goal }, { mergeFields: ['goal'] })),
     put: (code, n) => fb.setDoc(news(code, newsId(n)), n),
+    // 다른 기기가 먼저 내린 오래된 소식은 늦게 도착한 수정으로 되살리지 않는다.
+    updateDone(code, n) {
+      const batch = fb.writeBatch(db);
+      batch.update(news(code, newsId(n)), n);
+      return batch.commit();
+    },
     del: (code, id) => fb.deleteDoc(news(code, id)),
     // 끊기: 소식과 게시판을 함께 지운다. 상대 앱에서도 바로 끊긴다.
     async leave(code) {

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allowed, fakeServer } from './rules-sim.mjs';
 import { openBoard } from '../src/data/board.js';
-import { doneNews, newCode, newsDiff, readBoard, readCode, showCode, wantedNews } from '../src/lib/friend.js';
+import { addDays } from '../src/lib/dates.js';
+import { doneNews, newCode, newsDiff, newsId, readBoard, readCode, showCode, wantedNews } from '../src/lib/friend.js';
 
 const tick = () => new Promise(r => setTimeout(r, 5)), DAY = '2026-12-24';
 const catalog = { sq: { m: '하체' }, row: { m: '등' }, curl: { m: '이두' }, bench: { m: '가슴' }, run: { m: '유산소' } };
@@ -70,6 +71,54 @@ test('기록이 바뀌면 소식도 맞춰지고, 연결하기 전 운동은 올
   days[DAY].items.push(item('row', 3)); assert.deepEqual(go(wantedNews(args)), [1, 0]); assert.deepEqual(have[`${DAY}_done_A`].parts, ['등', '하체']);
   have[`${DAY}_done_B`] = { uid: 'B', kind: 'done', date: DAY, parts: [], run: true }; have[`${DAY}_cheer_A`] = { uid: 'A', kind: 'cheer', date: DAY };
   delete days[DAY]; assert.deepEqual(go(wantedNews(args)), [0, 1]); assert.deepEqual(Object.keys(have), [`${DAY}_done_B`, `${DAY}_cheer_A`]); // 상대 소식과 응원은 그대로
+});
+
+const ago = n => addDays(DAY, -n);
+function changes(days, posts, since = ago(90)) {
+  const have = Object.fromEntries(posts.map(n => [newsId(n), n]));
+  const args = { days, catalog, uid: 'A', since, today: DAY, have, overItems: day => day.items };
+  return newsDiff({ ...args, want: wantedNews(args) });
+}
+
+for (const age of [0, 13, 14, 15, 60, 61]) {
+  test(`${age}일 전 운동 기록의 신규 게시, 수정, 삭제와 보관 만료를 구분한다`, () => {
+    const date = ago(age), days = { [date]: { items: [item('row'), item('run')] } };
+    const old = doneNews('A', date, [item('sq')], catalog);
+    const next = doneNews('A', date, days[date].items, catalog);
+    const remove = { put: [], del: [newsId(old)] }, none = { put: [], del: [] };
+    assert.deepEqual(changes(days, []), age < 14 ? { put: [next], del: [] } : none);
+    assert.deepEqual(changes(days, [old]), age <= 60 ? { put: [next], del: [] } : remove);
+    assert.deepEqual(changes(days, [next]), age <= 60 ? none : remove);
+    assert.deepEqual(changes({}, [old]), remove);
+    assert.deepEqual(changes({ [date]: { items: [item('row', 1, { ok: 0 })] } }, [old]), remove);
+  });
+}
+
+test('기존 소식만 고칠 때도 연결 전, 미래, 상대 소식, 응원과 뽑기를 구분한다', () => {
+  const note = (age, uid = 'A') => doneNews(uid, ago(age), [item('sq')], catalog);
+  const posts = [note(16), note(-1), note(15, 'B'), note(61, 'B'),
+    { uid: 'A', date: ago(15), kind: 'cheer' }, { uid: 'A', date: ago(60), kind: 'pull', rani: 'space' }];
+  const days = { [ago(15)]: { items: [item('row')] } };
+  assert.deepEqual(changes(days, posts, ago(15)), { put: [], del: [] });
+  assert.deepEqual(changes({}, [...posts, note(15)], ago(15)), { put: [], del: [newsId(note(15))] });
+});
+
+test('소식 목록이 바뀌어도 과거 소식을 새로 만들지 않고 내 소식만 만료시킨다', () => {
+  const old = doneNews('A', ago(15), [item('sq')], catalog);
+  const expired = ['cheer', 'pull'].map(kind => ({ uid: 'A', date: ago(61), kind }));
+  const have = Object.fromEntries(expired.map(n => [newsId(n), n]));
+  have[ago(15) + '_done_B'] = old; // 게시물 번호와 주인이 맞지 않는다.
+  const args = { have, uid: 'A', since: ago(90), today: DAY, want: { [newsId(old)]: old } };
+  assert.deepEqual(newsDiff(args), { put: [], del: expired.map(newsId) });
+  assert.deepEqual(newsDiff({ ...args, today: '2026-02-30' }), { put: [], del: [] });
+});
+
+test('오래된 운동도 종목이 덜 왔으면 기존 소식을 유지하고 종목을 받은 뒤 고친다', () => {
+  const date = ago(15), days = { [date]: { items: [item('row'), item('new')] } };
+  const old = doneNews('A', date, [item('sq')], catalog);
+  assert.deepEqual(changes(days, [old]), { put: [], del: [] });
+  days[date].items[1].ex = 'run';
+  assert.deepEqual(changes(days, [old]), { put: [doneNews('A', date, days[date].items, catalog)], del: [] });
 });
 
 test('인터넷이 끊겼다 이어지면 소식이 가고, 끊으면 둘 다에서 사라진다', async () => {

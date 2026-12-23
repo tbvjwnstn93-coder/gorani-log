@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeServer } from './rules-sim.mjs';
+import { openBoard } from '../src/data/board.js';
 import { catalog, day, set } from './fixtures.mjs';
 import { disconnect, listen } from '../src/data/cloud.js';
 import { door } from '../src/data/friend-door.js';
@@ -9,6 +10,7 @@ import { board, forget, sync, watchLink } from '../src/ui/friend-link.js';
 import { hush, today, user } from '../src/ui/state.js';
 import { makeBackup, mergePlan, readBundle } from '../src/lib/bundle.js';
 import { pullKey } from '../src/lib/gacha.js';
+import { addDays } from '../src/lib/dates.js';
 
 const uid = 'A', date = today.value, friend = { code: 'ABCDEFGH', on: 1 };
 const record = day(date, [['bench', [set(10, 5, 2, { at: Date.now() })]]]);
@@ -25,8 +27,8 @@ function device() {
   }, {}, uid);
   for (const k of ['days', 'catalog', 'settings']) assert.equal(on[k].opts.includeMetadataChanges, true);
   return {
-    days(metadata = server) {
-      const doc = { id: date, data: () => record };
+    days(metadata = server, saved = record) {
+      const doc = { id: saved.date, data: () => saved };
       on.days.cb({ docs: [doc], docChanges: () => [{ type: 'added', doc }], metadata });
     },
     meta(name, data, metadata = server) { on[name].cb({ exists: () => !!data, data: () => data, metadata }); },
@@ -77,6 +79,66 @@ test('종목이 늦어도 다른 기기에서 올린 소식을 지우지 않고,
   S.receiveDays([{ date, day: null }], { authoritative: true });
   sync(); await tick();
   assert.equal(db.store.has(card), false);
+});
+
+test('서버 확인과 동기화가 끝날 때까지 15일 전 삭제와 61일 전 정리를 모두 보류한다', async t => {
+  const db = fakeServer(), path = 'boards/' + friend.code, client = db.as(uid);
+  db.store.set(path, { members: [uid, 'B'], names: { A: 'A', B: 'B' }, since: addDays(date, -90) });
+  const cards = [15, 61].map(age => {
+    const d = addDays(date, -age), card = path + '/news/' + d + '_done_' + uid;
+    db.store.set(card, { uid, date: d, kind: 'done', parts: ['등'], run: false });
+    return card;
+  });
+  t.mock.method(door, 'open', async () => client);
+  user.value = { uid };
+  const d = device();
+  d.meta('settings', { friend });
+  const stop = watchLink();
+  t.after(async () => { stop(); await forget(); user.value = null; });
+  await tick();
+  assert.equal(board.value.live, true);
+  const blocked = async () => { sync(); await tick(); assert.deepEqual(db.log, []); };
+  await blocked();
+  d.meta('catalog', { items: catalog }); d.days(cached); await blocked();
+  d.days(pending); await blocked();
+  d.days(); d.meta('catalog', { items: catalog }, cached); await blocked();
+  d.meta('catalog', { items: catalog });
+  const ready = S.status.value;
+  for (const patch of [{ online: false }, { linkReady: false }, { pending: 1 }, { unsynced: 1 },
+    { queued: true }, { error: 'unavailable' }, { writeError: 'unavailable' }]) {
+    S.status.value = { ...ready, ...patch }; await blocked();
+  }
+  S.status.value = ready;
+  S.conflicts.value = { [addDays(date, -15)]: null }; await blocked();
+  S.conflicts.value = {};
+  sync(); await tick();
+  assert.deepEqual(db.log.filter(([, op]) => op === 'del').map(([, , key]) => key).sort(), cards.sort());
+  assert.deepEqual(S.days.value[date], record);
+});
+
+test('15일 전 수정 요청이 늦어져도 다른 기기에서 먼저 내린 소식을 다시 만들지 않는다', async t => {
+  const db = fakeServer(), path = 'boards/' + friend.code, client = db.as(uid);
+  const when = addDays(date, -15), id = when + '_done_' + uid, card = path + '/news/' + id;
+  db.store.set(path, { members: [uid, 'B'], names: { A: 'A', B: 'B' }, since: when });
+  db.store.set(card, { uid, date: when, kind: 'done', parts: ['등'], run: false });
+  t.mock.method(door, 'open', async () => client);
+  user.value = { uid };
+  const d = device();
+  d.meta('settings', { friend }); d.meta('catalog', { items: catalog });
+  d.days(server, day(when, [['bench', [set(10, 5)]]]));
+  const stop = watchLink();
+  t.after(async () => { stop(); await forget(); user.value = null; });
+  await tick();
+  assert.equal(board.value.live, true);
+  sync(); await tick();
+  assert.deepEqual(db.store.get(card).parts, ['가슴']);
+  d.days(server, day(when, [['row', [set(10, 5)]]]));
+  client.offline();
+  sync();
+  await openBoard(db.as(uid)).del(friend.code, id);
+  client.online(); await tick();
+  assert.equal(db.store.has(card), false);
+  assert.equal(board.value.news[id], undefined);
 });
 
 test('재시작과 재연결 때 지난 서버 확인, 임시 쓰기, 실패한 구독은 소식에 쓰지 않는다', () => {

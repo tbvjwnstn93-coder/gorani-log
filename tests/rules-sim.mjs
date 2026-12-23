@@ -56,6 +56,10 @@ export function fakeServer() {
     const can = (op, path, data) => allowed({ store, auth: uid, op, path, data, time: server.time ?? Date.now() });
     const commit = ops => {
       for (const o of ops) {
+        if (o.update) {
+          if (!store.has(o.path)) throw Object.assign(new Error('not-found'), { code: 'not-found' });
+          o.data = { ...store.get(o.path), ...o.data };
+        }
         // 게시판의 최상위 칸은 요청을 보낼 때가 아니라 처리할 때의 값과 합친다.
         if (o.mergeFields) o.data = { ...store.get(o.path), ...Object.fromEntries(o.mergeFields.map(k => [k, o.data[k]])) };
         if (!can(o.del ? 'delete' : store.has(o.path) ? 'update' : 'create', o.path, o.data)) throw denied();
@@ -67,7 +71,12 @@ export function fakeServer() {
     const fb = {
       doc: (_, ...p) => ({ path: p.join('/') }), collection: (_, ...p) => ({ path: p.join('/'), many: true }),
       setDoc: (r, data, options) => send([{ path: r.path, data, mergeFields: options?.mergeFields }]), deleteDoc: r => send([{ path: r.path, del: true }]),
-      writeBatch: () => { const ops = []; return { set: (r, data) => ops.push({ path: r.path, data }), delete: r => ops.push({ path: r.path, del: true }), commit: () => send(ops) }; },
+      writeBatch: () => { const ops = []; return {
+        set: (r, data) => ops.push({ path: r.path, data }),
+        update: (r, data) => ops.push({ path: r.path, data, update: true }),
+        delete: r => ops.push({ path: r.path, del: true }),
+        commit: () => send(ops),
+      }; },
       onSnapshot(r, _opt, next, error) {
         let last;
         const e = { run() {

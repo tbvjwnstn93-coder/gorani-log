@@ -2,7 +2,7 @@ import { computed, signal, useEffect, useState } from '../../vendor/preact.js';
 import { door } from '../data/friend-door.js';
 import { openBoard, soon } from '../data/board.js';
 import { catalog, conflicts, days, saveSettings, settings, status } from '../data/store.js';
-import { josa, newsDiff, newsId, readBoard, wantedNews } from '../lib/friend.js';
+import { josa, newsDiff, newsId, readBoard, recentFrom, wantedNews } from '../lib/friend.js';
 import { W } from './friend-words.js';
 import { say, today, user } from './state.js';
 
@@ -90,7 +90,8 @@ export function sync(now = Date.now()) {
   const want = wantedNews({ ...args, days: days.value, catalog: catalog.value, overItems: (day, date, posted) => W.overItems(day, date, posted, now) });
   const { put, del } = newsDiff({ ...args, want }), code = link.value.code;
   const once = (key, body, run) => { const t = tried.get(key); if (t && t.body === body && now - t.at < 60e3) return; tried.set(key, { body, at: now }); run().catch(() => {}); };
-  for (const n of put) once(newsId(n), JSON.stringify(n), () => api.put(code, n));
+  for (const n of put) once(newsId(n), JSON.stringify(n), () =>
+    n.date < recentFrom(args.today) ? api.updateDone(code, n) : api.put(code, n));
   for (const id of del) once(id, 'del', () => api.del(code, id));
 }
 
