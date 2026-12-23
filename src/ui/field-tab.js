@@ -15,7 +15,7 @@ const pickLine = list => list[Math.floor(Math.random() * list.length)];
 // 받침에 따라 달라지는 조사
 const hasEnd = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 > 0; };
 export const josa = (w, a, b) => w + (hasEnd(w) ? a : b);
-const skyOf = h => (h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night');
+export const skyOf = h => (h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night');
 
 export function FieldTab() {
   const p = progress.value, name = settings.value.gorani;

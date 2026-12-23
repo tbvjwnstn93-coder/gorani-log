@@ -46,7 +46,8 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   const days = {}, skipped = [];
   for (const [date, day] of Object.entries(bundle.days)) {
     if (!overwrite && !isBlank(current.days[date])) { skipped.push(date); continue; }
-    days[date] = { ...day, gym: gymOf(day.gym ?? null), items: items(day.items) };
+    const eaten = !overwrite && current.days[date]?.protein; // 운동 없이 단백질만 적어 둔 날
+    days[date] = { ...day, gym: gymOf(day.gym ?? null), items: items(day.items), ...(eaten?.length && { protein: eaten }) };
   }
   const catalog = {};
   for (const [id, ex] of Object.entries(bundle.catalog)) if (!sameEx[id] && (overwrite || !current.catalog[id])) catalog[id] = ex.gyms?.some(g => sameGym[g]) ? { ...ex, gyms: [...new Set(ex.gyms.map(gymOf))] } : ex;

@@ -28,9 +28,9 @@ export const doneSets = day => (day?.items ?? []).flatMap(it => it.sets.filter(i
 export const hasWorkout = day => (day?.items ?? []).some(it => it.sets.some(isDone));
 export const isBlank = day => !day || (!day.items.length && !day.memo?.trim());
 // 헬스장만 고르고 아직 아무것도 안 적은 날은 남겨 둔다. 정말 아무것도 없을 때만 지운다.
-export const isVoid = day => isBlank(day) && !day?.gym;
+export const isVoid = day => isBlank(day) && !day?.gym && !day?.protein?.length;
 
-// 오늘 요약: 종목, 세트, 볼륨(kg), 걸린 시간(분)
+// 오늘 요약: 종목, 세트, 볼륨(kg), 걸린 시간(분). 시간으로 적는 유산소는 세트로 세지 않는다.
 export function dayStats(day) {
   let sets = 0, volume = 0, exercises = 0, minutes = 0;
   const at = [];
@@ -39,7 +39,7 @@ export function dayStats(day) {
     if (done.length) exercises++;
     for (const s of done) {
       if (s.sec) { minutes += s.sec / 60; }
-      if (counts(s)) sets++;
+      if (counts(s) && s.sec === undefined) sets++;
       if (s.w && s.r) volume += toKg(s.w, s.u) * s.r;
       if (s.at) at.push(s.at);
     }

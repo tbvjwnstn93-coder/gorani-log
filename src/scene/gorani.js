@@ -23,7 +23,7 @@ export function fuzz(color = '#ffffff', { rim = 0.3, rough = 0.88, colors = fals
 const COAT = fuzz('#ffffff', { colors: true });
 
 // 방향(단위 벡터)마다 자리와 색을 정해서 한 겹의 살갗을 만든다. 이음새 없이 주둥이나 어깨를 밀어낼 수 있다.
-function skin(nu, nv, shape, paint) {
+export function skin(nu, nv, shape, paint) {
   const pos = [], col = [], idx = [], d = V(0, 0, 0), c = new T.Color();
   for (let j = 0; j <= nv; j++) {
     const p = -Math.PI / 2 + (Math.PI * j) / nv;
@@ -48,7 +48,7 @@ const solid = (geo, mat = COAT) => { const m = new T.Mesh(geo, mat); m.castShado
 const R = [0.335, 0.295, 0.3], SNOUT = V(0, -0.34, 0.94).normalize(), NOSE = V(0, -0.2, 0.98).normalize();
 const near = (d, to, s) => Math.exp(-(Math.acos(clamp(d.dot(to))) ** 2) / (2 * s * s));
 // 머리 표면에서 그 방향의 점
-function onHead(d) {
+export function onHead(d) {
   const e = 1 / Math.hypot(d.x / R[0], d.y / R[1], d.z / R[2]), m = d.dot(SNOUT) > 0 ? near(d, SNOUT, 0.43) : 0;
   const q = d.clone().multiplyScalar(e + 0.185 * m);
   q.x *= 1 - 0.1 * smooth(0.05, -0.9, d.y) - 0.06 * m;   // 턱으로 갈수록 갸름하게
@@ -89,8 +89,8 @@ const stroke = (b, pts, r = 0.0068) => { const q = pts.map(([x, y]) => onHead(di
 const ball = new T.SphereGeometry(1, 22, 16), arc = (r, t, a) => new T.TorusGeometry(r, t, 8, 18, a);
 
 // mood: blank 멍 / smile / sleep / scream 꽤액 / firm 힘주는 얼굴 / side 곁눈질
-export function makeHead({ mood = 'blank', tusk = 0, xmas = false } = {}) {
-  const g = new T.Group(), skull = solid(skin(56, 44, d => onHead(d), headPaint)); g.add(skull);
+export function makeHead({ mood = 'blank', tusk = 0, xmas = false, mask = null } = {}) {
+  const g = new T.Group(), skull = solid(skin(56, 44, d => onHead(d), (c, d) => { headPaint(c, d); mask?.(c, d); })); g.add(skull);
   const eyes = new T.Group(), b = new Batch(), e = new Batch(), wide = mood === 'scream';
   for (const s of [-1, 1]) {
     const d = EYE(s), q = onHead(d), yaw = Math.atan2(d.x, d.z);
@@ -143,29 +143,34 @@ function limb(len, r, z = () => 0, color = C.side, x = () => 0) {
   return skin(20, 26, d => { const t = (1 - d.y) / 2, k = Math.sqrt(Math.max(0, 1 - d.y * d.y)) ** 0.55, a = Math.atan2(d.x, d.z); return V(Math.sin(a) * r(t) * k + x(t), r(0) * 0.6 - t * (len + r(0) * 0.6), Math.cos(a) * r(t) * k + z(t)); }, c => c.copy(color));
 }
 const bump = (t, at, w) => Math.exp(-((t - at) ** 2) / (2 * w * w));
-function makeArm(side, { len = 0.2, r = 0.05, bulk = 0 } = {}) {
-  const g = limb(len, t => r * (1 + bulk * (1.2 * bump(t, 0.2, 0.18) + 0.85 * bump(t, 0.58, 0.17) + 0.16)), t => r * bulk * 0.55 * bump(t, 0.56, 0.16), C.side, t => side * r * bulk * 0.3 * bump(t, 0.2, 0.17));
+function makeArm(side, { len = 0.2, r = 0.05, bulk = 0, sleeve = null } = {}) {
+  const g = limb(len, t => r * (1 + bulk * (1.2 * bump(t, 0.2, 0.18) + 0.85 * bump(t, 0.58, 0.17) + 0.16)), t => r * bulk * 0.55 * bump(t, 0.56, 0.16), sleeve ? new T.Color(sleeve) : C.side, t => side * r * bulk * 0.3 * bump(t, 0.2, 0.17));
   const b = new Batch(); hoof(b, 0, -len - 0.012, 0.004, 1.04 + bulk * 0.12);
   const m = new T.Group(); m.add(solid(g), b.mesh({ rough: 0.55 })); m.userData.reach = len + 0.03; return m;
 }
 
 // ── 두 발로 선 고라니(그림, 운동하는 모습) ──
-export function makeGorani({ mood = 'blank', muscle = 0.12, tusk = 0, fawn = false, xmas = false, towel = true } = {}) {
+// wear로 옷을 입힌다. body(c, d)는 몸통에 칠하는 함수, sleeve와 legs는 팔다리 색, mask(c, d)는 얼굴에 칠하는 함수.
+export function makeGorani({ mood = 'blank', muscle = 0.12, tusk = 0, fawn = false, xmas = false, towel = true, wear = {} } = {}) {
   const m = muscle, root = new T.Group(), torso = new T.Group(); root.add(torso);
   const S = [0.222 + m * 0.015, 0.245 + m * 0.02, 0.2 + m * 0.015], y = 0.345 + m * 0.02;
   const wide = v => 1 + m * 0.78 * smooth(-0.35, 0.62, v) - 0.06 * m + 0.1 * (1 - m) * smooth(0.1, -0.6, v);
-  const body = solid(skin(44, 34, d => V(S[0] * d.x * wide(d.y) * (1 - 0.1 * smooth(0.4, 1, d.y)), S[1] * d.y, S[2] * d.z * (1 + m * 0.24 * smooth(-0.2, 0.6, d.y))), (c, d) => { c.copy(C.side); mix(c, C.back, smooth(0.2, -0.8, d.z)); mix(c, C.pale, smooth(0.45, 0.75, d.z - Math.abs(d.x) * 0.5 - d.y * 0.18)); }));
+  const body = solid(skin(44, 34, d => V(S[0] * d.x * wide(d.y) * (1 - 0.1 * smooth(0.4, 1, d.y)), S[1] * d.y, S[2] * d.z * (1 + m * 0.24 * smooth(-0.2, 0.6, d.y))), (c, d) => { c.copy(C.side); mix(c, C.back, smooth(0.2, -0.8, d.z)); mix(c, C.pale, smooth(0.45, 0.75, d.z - Math.abs(d.x) * 0.5 - d.y * 0.18)); wear.body?.(c, d); }));
   body.position.y = y; torso.add(body);
   if (fawn) torso.add(spots(p => V(S[0] * p.x * wide(p.y), y + S[1] * p.y, S[2] * p.z), [[0.9, [-0.9, -0.45]], [1.5, [-1.2, -0.6]], [2, [-0.8]]]));
-  const head = makeHead({ mood, tusk, xmas }); head.position.set(0, y + S[1] + 0.205 + m * 0.02, 0.02); if (mood === 'scream') head.rotation.x = -0.3; torso.add(head);
+  const head = makeHead({ mood, tusk, xmas, mask: wear.mask }); head.position.set(0, y + S[1] + 0.205 + m * 0.02, 0.02); if (mood === 'scream') head.rotation.x = -0.3; torso.add(head);
   const A = {}, armX = S[0] * wide(0.42) * 0.94, armY = y + S[1] * 0.5;
-  for (const s of [-1, 1]) { const a = makeArm(s, { bulk: m, len: 0.205 + m * 0.03, r: 0.05 + m * 0.012 }); a.position.set(s * armX, armY, 0.02); a.rotation.z = s * (0.3 + m * 0.1); torso.add(a); A[s < 0 ? 'l' : 'r'] = a; }
+  for (const s of [-1, 1]) { const a = makeArm(s, { bulk: m, len: 0.205 + m * 0.03, r: 0.05 + m * 0.012, sleeve: wear.sleeve }); a.position.set(s * armX, armY, 0.02); a.rotation.z = s * (0.3 + m * 0.1); torso.add(a); A[s < 0 ? 'l' : 'r'] = a; }
   if (towel) torso.add(makeTowel(y + S[1] * 0.86, S[0] * 0.78 * (1 + m * 0.3), S[2] * (1 + m * 0.2)));
   const legs = new Batch(), tail = new Batch();
-  for (const s of [-1, 1]) { legs.add(new T.CapsuleGeometry(0.068 + m * 0.01, 0.07, 6, 14), FUR.side, s * 0.1, 0.13, 0); hoof(legs, s * 0.1, 0.04, 0.014, 1.2); }
+  for (const s of [-1, 1]) { legs.add(new T.CapsuleGeometry(0.068 + m * 0.01, 0.07, 6, 14), wear.legs ?? FUR.side, s * 0.1, 0.13, 0); hoof(legs, s * 0.1, 0.04, 0.014, 1.2); }
   const lm = new T.Mesh(T.mergeGeometries(legs.parts), COAT); lm.castShadow = true; root.add(lm);
   tail.add(ball, FUR.back, 0, y - 0.05, -S[2] - 0.015, { rx: 0.5, s: [0.05, 0.075, 0.04] }).add(ball, FUR.pale, 0, y - 0.085, -S[2] - 0.004, { rx: 0.5, s: [0.04, 0.05, 0.03] }); torso.add(tail.mesh());
-  root.userData = { torso, head, arms: A, legs: lm, h: y + S[1] + 0.5, eyes: head.userData.eyes };
+  // 몸통 표면에서 그 방향의 점. 단추나 목걸이를 붙일 때 쓴다.
+  const onBody = (dx, dy, dz, k = 1) => { const d = dir(dx, dy, dz); return V(S[0] * d.x * wide(d.y) * (1 - 0.1 * smooth(0.4, 1, d.y)) * k, y + S[1] * d.y * k, S[2] * d.z * (1 + m * 0.24 * smooth(-0.2, 0.6, d.y)) * k); };
+  const neck = { y: y + S[1] * 0.86, x: S[0] * 0.78 * (1 + m * 0.3), z: S[2] * (1 + m * 0.2) };
+  const hand = s => { root.updateMatrixWorld(true); return A[s].localToWorld(V(0, -A[s].userData.reach + 0.012, 0.012)); };
+  root.userData = { torso, head, arms: A, legs: lm, h: y + S[1] + 0.5, eyes: head.userData.eyes, onBody, neck, hand, waist: { y, x: S[0] * wide(0), z: S[2] } };
   return root;
 }
 // 새끼 고라니의 흰 점. 등을 따라 줄지어 있다.

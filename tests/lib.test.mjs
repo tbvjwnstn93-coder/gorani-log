@@ -107,10 +107,10 @@ test('운동 시간은 나중에 고친 세트와 몰아 적은 날을 걸러 �
   assert.equal(spanMinutes([m(0), m(30)]), null);
 });
 
-test('하루 요약은 준비세트를 세트 수에서 뺀다', () => {
+test('하루 요약은 준비세트와 유산소를 세트 수에서 뺀다', () => {
   const d = day('2026-12-01', [['bench', [set(40, 12, null, { t: 'warmup' }), set(60, 10), { w: 60, r: 10, ok: 0 }]], ['fly', [set(100, 10, 1, { u: 'lb' })]], ['run', [{ sec: 1800, km: 5, ok: 1 }]]]);
   const s = dayStats(d);
-  assert.deepEqual([s.exercises, s.sets, s.minutes], [3, 3, 30]);
+  assert.deepEqual([s.exercises, s.sets, s.minutes], [3, 2, 30]);
   assert.equal(s.volume, Math.round(40 * 12 + 600 + 45.359237 * 10));
   assert.deepEqual(dayMuscles(d, catalog)[0], { m: '가슴', sets: 2 });
 });

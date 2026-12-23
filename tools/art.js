@@ -2,10 +2,12 @@
 import * as T from '../vendor/three.js';
 import { makeGorani, makeRunner } from '../src/scene/gorani.js';
 import { makeHurdle } from '../src/scene/field.js';
+import { FOODS, makeFood } from './food.js';
+import { DRAWN, makeRani } from './rani.js';
 import { HURDLES, STAGES } from '../src/lib/field.js';
 import { Batch, disc, painted, rbox, seeded, shade, tube } from '../src/scene/kit.js';
 
-await document.fonts.load('20px Sign', '꽤액Zz?!고라니주의');
+await document.fonts.load('20px Sign', '꽤액Zz?!고라니주의어명');
 const canvas = document.getElementById('c'), renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
 
@@ -58,6 +60,25 @@ SHOTS['bite-3'] = bust((g, u) => { g.rotation.y = 0.25; u.head.rotation.y = -0.1
 // 홈 화면 아이콘. 고라니가 풀숲에서 고개를 내밀고 멀뚱히 본다.
 const icon = (size, y) => ({ w: 512, size, look: [0, y, 0], from: [0.08, 0.05, 1], bg: '#8fd3f7', build: () => { const g = makeGorani({ muscle: 0.3, tusk: 0.6, towel: false }); g.userData.arms.l.visible = g.userData.arms.r.visible = false; const f = new Batch(), r = seeded(21), c = new T.ConeGeometry(0.036, 0.34, 6); c.translate(0, 0.17, 0); for (let i = 0; i < 120; i++) { const x = (r() - 0.5) * 2.1, z = 0.42 + r() * 0.3; f.add(c, LEAF[i % 4], x, 0.18 - Math.max(0, 0.05 - Math.abs(x) * 0.18), z, { rz: (r() - 0.5) * 0.5, s: 0.8 + r() * 0.5 }); } f.add(rbox(3, 1.2, 0.2, 0.02), '#6fae3c', 0, -0.36, 0.5); return G(g, f.mesh()); } });
 SHOTS['icon-512'] = icon(1.14, 0.9); SHOTS['icon-maskable'] = icon(1.46, 0.86);
+
+// 뽑기로 나오는 라니
+for (const id of DRAWN) SHOTS[`rani-${id}`] = { w: 480, ...(({ size = 1.6, look = [0, 0.63, 0], from = [0.12, 0.16, 1] }) => ({ size, look, from }))(makeRani(id)), build: cam => { const { g, noshade, letters = [] } = makeRani(id); return G(g, ...(noshade ? [] : [ground()]), ...letters.map(([t, size, color, x, y]) => at(letter(t, size, color, cam), x, y, 0.4))); } };
+// 뽑기 풀숲. 앞과 뒤 두 장 사이로 라니가 튀어나온다.
+const GREEN = ['#6fb23a', '#83c64a', '#5c9c2d', '#95d45c', '#4f8c26'];
+const thicket = (seed, n, w, lo, hi, z, reeds = 0) => () => { const r = seeded(seed), b = new Batch(), ball = new T.SphereGeometry(1, 20, 14), blade = new T.ConeGeometry(0.03, 0.42, 6); blade.translate(0, 0.21, 0);
+  for (let i = 0; i < n; i++) { const t = r() * 2 - 1, x = t * w, top = (1 - t * t * 0.72) * hi + lo, y = r() * top, s = 0.13 + r() * 0.09; b.add(ball, GREEN[Math.floor(r() * 5)], x, y, z + (r() - 0.5) * 0.3 + (1 - y / top) * 0.12, { s: [s, s * 0.9, s] }); }
+  for (let i = 0; i < n * 0.9; i++) { const t = r() * 2 - 1, x = t * (w + 0.1), top = (1 - t * t * 0.72) * hi + lo; b.add(blade, GREEN[Math.floor(r() * 5)], x, Math.max(0, top - 0.32) * r(), z + 0.16 + r() * 0.2, { rz: (r() - 0.5) * 0.9 - t * 0.35, rx: 0.12, s: 0.7 + r() * 0.8 }); }
+  for (let i = 0; i < reeds; i++) { const t = (i + 0.5 + (r() - 0.5) * 0.7) / reeds * 2 - 1, x = t * w * 0.98, h = 0.78 + r() * 0.42 - t * t * 0.2, lean = -t * 0.12 + (r() - 0.5) * 0.14; b.add(new T.CylinderGeometry(0.011, 0.015, h, 6), '#c9a566', x - Math.sin(lean) * h * 0.5, h / 2, z - 0.25, { rz: lean }).add(ball, '#f3e3bf', x - Math.sin(lean) * (h + 0.06), h + 0.06, z - 0.25, { rz: lean, s: [0.042, 0.13, 0.042] }); }
+  return b.mesh({ rough: 0.95 }); };
+SHOTS['bush-front'] = { w: 760, h: 380, size: 1.06, look: [0, 0.44, 0], from: [0, 0.1, 1], build: thicket(8, 140, 0.76, 0.16, 0.42, 0) };
+SHOTS['bush-back'] = { w: 760, h: 520, size: 1.45, look: [0, 0.63, 0], from: [0, 0.1, 1], build: thicket(21, 140, 0.76, 0.24, 0.6, -0.2, 20) };
+
+// 단백질을 고를 때 쓰는 음식과 접시
+for (const id of FOODS) SHOTS[`food-${id}`] = { w: 256, size: 1, look: [0, 0.17, 0], from: [0.16, 0.62, 1], build: () => G(makeFood(id)) };
+// 유산소를 재는 동안 달리는 고라니. 여섯 장을 art.py가 한 줄로 이어 붙인다.
+const FRAMES = 6;
+for (let i = 0; i < FRAMES; i++) SHOTS[`run-${i}`] = { w: 176, size: 1.74, look: [0.19, 0.775, 0], from: [0, 0.1, 1], build: () => { const g = makeRunner(ME), u = g.userData, f = (i / FRAMES) * Math.PI * 2; g.rotation.y = Math.PI / 2 - 0.12;
+  u.legs.forEach((l, k) => { l.rotation.x = Math.sin(f + (l.userData.hind ? 1.9 : 0) + (k % 2) * 0.5) * 0.85; }); g.position.y = 0.05 + (0.5 + 0.5 * Math.sin(f + 0.9)) * 0.09; u.torso.rotation.x = Math.sin(f) * 0.09; u.neck.rotation.x = 0.16 + Math.sin(f + 0.8) * 0.05; u.tail.rotation.x = -0.5; return g; } };
 
 window.names = Object.keys(SHOTS);
 window.take = name => { const { build, ...o } = SHOTS[name]; return shoot(build, o); };

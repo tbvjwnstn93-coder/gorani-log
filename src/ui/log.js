@@ -9,24 +9,27 @@ import * as A from './actions.js';
 import { active, date, goDay, openSheet, pad, say, today, touch } from './state.js';
 import { Icon } from './icons.js';
 import { HoldButton, Sticker, cx } from './bits.js';
+import { CareStrip } from './care.js';
+import { game } from './draw-tab.js';
 
 const gymOf = id => settings.value.gyms.find(g => g.id === id);
 export const gymShort = id => gymOf(id)?.short || gymOf(id)?.name || '';
 
 export function LogTab() {
   const key = date.value, day = days.value[key];
-  const items = day?.items ?? [];
+  const items = day?.items ?? [], lifting = items.some(it => catalog.value[it.ex]?.mode !== 'time');
   return html`<div class="log">
     <${DayHead} day=${day} />
-    ${items.length ? html`
-      <div class="exercises">${items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} n=${n} day=${day} />`)}</div>
+    <${CareStrip} />
+    ${items.length > 0 && html`<div class="exercises">${items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} n=${n} day=${day} />`)}</div>`}
+    ${lifting ? html`
       <div class="log-actions">
         <button class="btn primary" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 추가</button>
         <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
-      </div>
-      <${DayMemo} day=${day} />
-      ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => openSheet('summary')}>${key === today.value ? '오늘 운동 끝내기' : '이날 운동 정리하기'}</button>`}`
-    : html`<${EmptyDay} />`}
+      </div>`
+    : html`<${EmptyDay} after=${items.length > 0} />`}
+    ${items.length > 0 && html`<${DayMemo} day=${day} />`}
+    ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => openSheet('summary')}>${key === today.value ? '오늘 운동 끝내기' : '이날 운동 정리하기'}</button>`}
   </div>`;
 }
 
@@ -43,7 +46,7 @@ function DayHead({ day }) {
     </div>
     <div class="day-meta">
       <button class=${cx('gym', !day?.gym && 'unset')} onClick=${() => openSheet('gym')}><${Icon} name="pin" size=${18} /> ${gymOf(day?.gym)?.name ?? '헬스장 고르기'}</button>
-      ${s.exercises > 0 && html`<p>${[s.sets && `${s.sets}세트`, s.minutes && `유산소 ${durationText(s.minutes)}`, s.span && durationText(s.span)].filter(Boolean).join(', ')}</p>`}
+      ${s.exercises > 0 && html`<p>${[s.sets && `${s.sets}세트${s.span ? ` (${durationText(s.span)})` : ''}`, s.minutes && `유산소 ${durationText(s.minutes)}`].filter(Boolean).join(', ')}</p>`}
     </div>
   </header>`;
 }
@@ -60,17 +63,17 @@ function recentPlans(key) {
   return out.reverse();
 }
 
-// 빈 날: 무엇을 할지 고르는 일을 가장 짧게. 지난 운동은 한 번 누르면 바로 시작한다.
-function EmptyDay() {
+// 빈 날: 무엇을 할지 고르는 일을 가장 짧게. 지난 운동은 한 번 누르면 바로 시작한다. 유산소만 적은 날에도 그 아래에 보여 준다.
+function EmptyDay({ after }) {
   const key = date.value, plans = recentPlans(key), saved = Object.values(routines.value);
   const when = Math.sign(key.localeCompare(today.value));
   const again = ({ day, parts }) => {
     const undo = A.loadPlan(day.items, { gym: day.gym }); scrollTo(0, 0);
     if (undo) say(`${shortDate(day.date)} 운동을 그대로 가져왔어요`, { label: '다른 날로', action: () => { if (undo()) openSheet('load', { m: parts[0] }); } });
   };
-  return html`<section class="empty">
-    <${Sticker} name=${when < 0 ? 'rest' : when > 0 ? 'think' : 'hello'} size=${164} />
-    <h1>${when < 0 ? '이날은 푹 쉬었어요' : when > 0 ? '미리 짜 두라니?' : '오늘은 어디 하라니?'}</h1>
+  return html`<section class=${cx('empty', after && 'after')}>
+    ${!after && html`<${Sticker} name=${when < 0 ? 'rest' : when > 0 ? 'think' : game().lead ? `rani-${game().lead}` : 'hello'} size=${164} />`}
+    <h1>${after ? '이제 어디 하라니?' : when < 0 ? '이날은 푹 쉬었어요' : when > 0 ? '미리 짜 두라니?' : '오늘은 어디 하라니?'}</h1>
     <button class="btn primary big" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 고르기</button>
     ${saved.length > 0 && html`<div class="starts"><h2>저장한 루틴</h2><div class="start-list">${saved.map(r => html`<button class="start" key=${r.id} onClick=${() => { A.loadPlan(r.items); scrollTo(0, 0); }}><b>${r.name}</b><span>${r.items.length}종목</span></button>`)}</div></div>`}
     ${plans.length > 0 && html`<div class="starts"><h2>지난번 그대로 시작하기</h2><div class="start-list">${plans.map(x => html`<button class="start" key=${x.day.date} data-tone=${toneOf(x.parts[0])} onClick=${() => again(x)}><i class="dot"></i><b>${x.parts.join(', ')}</b><span>${agoText(x.day.date, key)}</span></button>`)}</div><button class="link" onClick=${() => openSheet('load')}>다른 날 고르기</button></div>`}
@@ -122,11 +125,11 @@ const load = s => (s.sec !== undefined ? (s.sec ? `${num(s.sec / 60, 1)}분` : '
 const reps = s => (s.sec !== undefined ? (s.km ? `${num(s.km)}km` : '') : s.r ? `${s.r}회` : '');
 
 function Piece({ s, i, ex, prev, on, rec, onTap }) {
-  const done = isDone(s), kind = setType(s);
-  const words = `${i + 1}세트, ${load(s) || '무게 없음'}${typeof s.w === 'number' ? (s.u ?? 'kg') : ''} ${reps(s)}${s.rir != null ? `, RIR ${num(s.rir)}` : ''}${done ? ', 완료' : ''}${rec ? ', 신기록' : ''}`;
+  const done = isDone(s), kind = setType(s), time = s.sec !== undefined;
+  const words = `${i + 1}세트, ${load(s) || (time ? '시간 없음' : '무게 없음')}${typeof s.w === 'number' ? (s.u ?? 'kg') : ''} ${reps(s)}${s.rir != null ? `, RIR ${num(s.rir)}` : ''}${done ? ', 완료' : ''}${rec ? ', 신기록' : ''}`;
   return html`<li><button class=${cx('piece', done ? 'eaten' : 'seed', on && 'on', kind !== 'work' && kind)} aria-label=${words} aria-pressed=${on} onClick=${onTap}>
-    <span class="load">${load(s) || '무게'}${typeof s.w === 'number' && html`<small>${s.u ?? 'kg'}</small>`}</span>
-    <span class="reps">${reps(s) || (s.sec !== undefined ? '시간' : '횟수')}${done && s.rir != null && html`<em>R${num(s.rir)}</em>`}</span>
+    <span class="load">${load(s) || (time ? '시간' : '무게')}${typeof s.w === 'number' && html`<small>${s.u ?? 'kg'}</small>`}</span>
+    <span class="reps">${reps(s) || (time ? '' : '횟수')}${done && s.rir != null && html`<em>R${num(s.rir)}</em>`}</span>
     <span class="was">${prev ? `${load(prev)}${reps(prev) ? (prev.sec !== undefined ? ` ${reps(prev)}` : `×${prev.r}`) : ''}` : kind === 'work' ? '' : ' '}</span>
     ${kind !== 'work' && html`<b class="kind">${setTypeShort(s)}</b>`}
     ${rec && html`<b class="risen">꽤액</b>`}

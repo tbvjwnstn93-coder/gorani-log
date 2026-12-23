@@ -19,8 +19,10 @@ import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { NameSheet, josa } from './field-tab.js';
 import { PasswordSheet } from './login.js';
+import { CardioSheet, Earned, ProteinSheet } from './care.js';
+import { OddsSheet, RaniSheet } from './draw-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, password: PasswordSheet };
+const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, name: NameSheet, password: PasswordSheet, rani: RaniSheet, odds: OddsSheet, cardio: CardioSheet, protein: ProteinSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
@@ -167,7 +169,7 @@ export function MonthGrid({ y, m, picked, onPick, week, focus }) {
     ${weeks.map(w => { const from = w[0].key, sum = week && weeklySets(days.value, catalog.value, from, start); return html`<div class=${cx('week', week && week.picked === from && 'picked', from > today.value && 'later')} role="row">${w.map(({ key, inMonth }) => {
       const all = dayMuscles(days.value[key], catalog.value), cardio = !all.length && hasWorkout(days.value[key]);
       const parts = cardio ? [{ m: '유산소' }] : all.slice(0, 3), risen = records.value[key];
-      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future', focus && !all.some(p => p.m === focus) && 'dim')} aria-label=${`${longDate(key)}${all.length ? `, ${all.map(p => `${p.m} ${p.sets}세트`).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
+      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future', focus && !all.some(p => p.m === focus) && 'dim')} aria-label=${`${longDate(key)}${all.length ? `, ${all.map(p => (p.m === '유산소' ? p.m : `${p.m} ${p.sets}세트`)).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
         <span>${dayOf(key)}</span>
         ${parts.length ? html`<i class="bed" data-n=${parts.length}>${parts.map(p => html`<u data-tone=${toneOf(p.m)} class=${cx(p.m.length > 2 && 'long', focus && p.m !== focus && 'faint')}>${p.m}</u>`)}</i>` : html`<i class="crumb"></i>`}
         ${risen && html`<b class="rise-dot"></b>`}
@@ -207,9 +209,10 @@ function SummarySheet() {
       <${Sticker} name=${risen.length ? 'cheer' : 'done'} size=${172} />
       <h1>${risen.length ? `${risen.length}종목 신기록, 꽤액!` : isToday ? '오늘도 해내다니!' : '이날의 운동'}</h1>
       <p class="sum-sub">${nth}번째 운동 날${s.span ? `, ${durationText(s.span)}` : ''}</p>
-      <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m}${x.sets ? html` <b>${x.sets}</b>` : ''}</span>`)}</div>
+      <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m}${x.m === '유산소' && s.minutes ? html` <b>${durationText(s.minutes)}</b>` : x.sets ? html` <b>${x.sets}</b>` : ''}</span>`)}</div>
       ${s.volume > 0 && html`<p class="sum-total">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${many > 1 ? html`, 고라니 <b>${many.toLocaleString()}마리</b>를 들었어요` : '을 들었어요'}</p>`}
     </div>
+    <${Earned} day=${day} />
     ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.kind + g.at}><${Sticker} name=${g.kind === 'hurdle' ? `hurdle-${g.id}` : `stage-${STAGES.findIndex(x => x.at === g.at)}`} size=${64} /><span>${g.kind === 'hurdle' ? html`<b>${josa(g.name, '을', '를')}</b> 뛰어넘었어요` : html`<b>${josa(g.name, '이', '가')}</b> 됐어요`}</span></p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'field'; }}>밭에 가 보기</button></div>`}
     ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">신기록</b><span>${catalog.value[r.ex]?.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 세트 수와 보내는 글에는 안 들어가요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}

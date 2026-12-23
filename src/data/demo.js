@@ -1,7 +1,8 @@
 import { DEFAULTS } from '../lib/defaults.js';
 import { addDays, dowIndex, todayKey } from '../lib/dates.js';
 import { kv } from './kv.js';
-import { applyMany, attachBackend, attachCache, days, resetStore, restore, status } from './store.js';
+import { pullKey, pullMany, ticketsOf } from '../lib/gacha.js';
+import { applyMany, attachBackend, attachCache, resetStore, restore, status } from './store.js';
 
 // 로그인 없이 둘러보기. 지어낸 기록으로 채우고, 이 기기 안에만 저장한다.
 const PLAN = {
@@ -22,15 +23,37 @@ export function sampleDays(until, weeks = 10) {
   return out;
 }
 
+// 한 주쯤 뽑기를 해 온 사람처럼 채운다. 늘 같은 순서로 나오게 정해진 씨앗을 쓴다.
+const EAT = { 1: ['chicken', 'egg', 'shake'], 2: ['chicken', 'meat', 'shake'], 4: ['egg', 'tuna', 'meat'], 5: ['chicken', 'fish'], 6: ['egg', 'meat', 'shake'] };
+const WALK = { 2: ['걷기', 35], 6: ['달리기', 22] };
+function sampleCare(all, until) {
+  for (let i = 6; i >= 1; i--) {
+    const date = addDays(until, -i), n = dowIndex(date), at = Date.parse(`${date}T12:30:00Z`);
+    if (!EAT[n] && !WALK[n]) continue;
+    const day = (all[date] ??= { date, gym: null, memo: '', items: [] });
+    if (EAT[n]) day.protein = EAT[n];
+    if (WALK[n]) day.items.push({ k: `${date}w`, ex: `d_${WALK[n][0]}`, sets: [{ sec: WALK[n][1] * 60, km: null, ok: 1, at }] });
+  }
+}
+function sampleGame(all, catalog, until) {
+  let s = 11; const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x80000000; };
+  const LEFT = 50, at = addDays(until, -6), pulls = pullMany([], 3, { rnd, pickup: null }).map(p => ({ ...p, at }));   // 둘러보는 사람이 마음껏 뽑아 보게 넉넉히 둔다
+  return { [pullKey(Date.parse(`${at}T12:00:00Z`), '00')]: pulls, gift: LEFT - ticketsOf(all, catalog, { gift: 1000, pulls }) + 1000 };
+}
+
+const SAMPLE = 3; // 지어낸 기록의 모양을 바꾸면 올린다. 옛 둘러보기 기록은 버리고 새로 채운다
 export async function startDemo({ empty = false } = {}) {
   resetStore();
   const old = await kv.get('state:demo').catch(() => undefined);
   attachCache({ save: s => kv.set('state:demo', s) });
   attachBackend({ saveDay: async () => {}, saveMeta: async () => {}, saveMany: async () => {} });
-  if (old && Object.keys(old.days ?? {}).length) restore(old);
-  if (!empty && !Object.keys(days.value).length) {
-    const names = new Set(Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`));
-    applyMany({ days: sampleDays(todayKey()), catalog: Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }])), settings: { gyms: [{ id: 'demo1', name: '동네 헬스장' }] } });
+  if (old?.settings?.sample === SAMPLE) restore(old);
+  else if (empty) applyMany({ settings: { sample: SAMPLE } });
+  else {
+    const names = new Set([...Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`), ...Object.values(WALK).map(x => `d_${x[0]}`)]);
+    const all = sampleDays(todayKey()), catalog = Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }]));
+    sampleCare(all, todayKey());
+    applyMany({ days: all, catalog, settings: { sample: SAMPLE, gyms: [{ id: 'demo1', name: '동네 헬스장' }], ...sampleGame(all, catalog, todayKey()) } });
   }
   status.value = { ...status.value, ready: true };
 }

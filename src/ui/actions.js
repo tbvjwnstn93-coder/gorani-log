@@ -142,6 +142,17 @@ export function setKind(k, i, t) {
   edit(d => { const s = find(d, k).sets[i]; if (t === 'work') delete s.t; else s.t = t; });
 }
 
+// 유산소를 시간으로 적는다. 같은 종목이 그날 이미 있으면 그 아래에 이어 적는다.
+export function logCardio(key, ex, sec) {
+  const mine = own(ex);
+  updateDay(key, d => {
+    const done = { sec, km: null, ok: 1, ...(key === today.value && { at: Date.now() }) }, it = d.items.find(x => x.ex === mine.id);
+    if (!it) { d.items.push({ k: newKey(), ex: mine.id, sets: [done] }); return; }
+    const i = it.sets.findIndex(s => !isDone(s));
+    if (i >= 0) it.sets[i] = done; else it.sets.push(done);
+  });
+}
+
 let lastFinish = 0;
 // 세트 마치기. 못 채운 칸이 있으면 그 칸 이름을 돌려주고 아무것도 하지 않는다.
 export function complete(k, i, rir) {

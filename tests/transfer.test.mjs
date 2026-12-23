@@ -22,7 +22,7 @@ test('카톡에 붙여 넣는 글', () => {
     '다이나믹 체스트플라이', '80lb 12회', '',
     '행잉 레그레이즈', '맨몸 20회', '',
     '트레드밀', '30분 5.2km', '',
-    `모두 6세트, ${Math.round(40 * 12 + 80 * 19 + 85 * 6 + toKg(80, 'lb') * 12).toLocaleString('ko-KR')}kg`, '어깨 살짝 뻐근',
+    `모두 5세트, ${Math.round(40 * 12 + 80 * 19 + 85 * 6 + toKg(80, 'lb') * 12).toLocaleString('ko-KR')}kg`, '어깨 살짝 뻐근',
   ].join('\n'));
   assert.equal(setText(set(62.5, 8, 1.5)), '62.5kg × 8회, R1.5');
   assert.equal(setText(set(null, 15, null, { t: 'partial' })), '맨몸 × 15회, 부분 반복');

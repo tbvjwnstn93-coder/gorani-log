@@ -1,4 +1,4 @@
-import { html, render, signal } from '../vendor/preact.js';
+import { html, render, signal, useEffect } from '../vendor/preact.js';
 import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
 import { closeAll, demo, goDay, hush, openSheet, say, sheets, tab, tickDay, toast, today, touch, user } from './ui/state.js';
@@ -6,6 +6,8 @@ import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
 import { FieldTab } from './ui/field-tab.js';
+import { RunBar, parkRun, resumeRun } from './ui/care.js';
+import { DrawTab, PullStage, tickets } from './ui/draw-tab.js';
 import { Login, loginError } from './ui/login.js';
 import { CalendarTab } from './ui/calendar.js';
 import { MoreTab } from './ui/more.js';
@@ -14,9 +16,10 @@ import { Pad } from './ui/pad.js';
 import { stopRest, TimerBar } from './ui/timer.js';
 
 const online = signal(navigator.onLine);
-const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+const TABS = [['log', '기록', 'dumbbell', LogTab], ['field', '고라니', 'gorani', FieldTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
 
 function App() {
+  useEffect(resumeRun, [user.value?.uid]);
   if (user.value === undefined) return html`<div class="splash"><${Sticker} name="hello" size=${150} /><p>운동하라니</p></div>`;
   if (!user.value) return html`<${Login} onDemo=${() => startDemo()} />`;
   const name = settings.value.gorani, tabName = (id, label) => (id === 'field' && name.length <= 4 ? name : label); // 긴 이름은 아래 탭에 안 들어간다
@@ -27,10 +30,10 @@ function App() {
       <${NetNote} />
       <main id="main">${waiting ? html`<div class="splash inner"><${Sticker} name="graze" size=${140} /><p>기록을 불러오는 중</p></div>` : html`<${View} onSignOut=${leave} />`}</main>
       ${!waiting && status.value.ready && tab.value === 'log' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
-      <${TimerBar} />
-      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${tabName(id, label)}</button>`)}</nav>
+      <${TimerBar} /><${RunBar} />
+      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} />${id === 'draw' && tab.value !== 'draw' && tickets() > 0 && html`<i class="badge">${Math.min(99, tickets())}</i>`}</span>${tabName(id, label)}</button>`)}</nav>
     </div>
-    <${Pad} /><${Sheets} /><${Toast} />`;
+    <${Pad} /><${Sheets} /><${PullStage} /><${Toast} />`;
 }
 
 function NetNote() {
@@ -55,7 +58,7 @@ function Toast() {
 
 // 이전 사용자의 입력창, 되돌리기, 타이머를 다음 세션에 남기지 않는다.
 function clearSessionUI() {
-  hush(); stopRest(); closeAll(); goDay(today.value);
+  hush(); stopRest(); parkRun(); closeAll(); goDay(today.value);
   document.documentElement.classList.remove('resting');
 }
 
