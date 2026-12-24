@@ -8,3 +8,9 @@ test('숫자판 단추의 모양은 한 곳에서만 정한다', () => {
   const rules = [...css.matchAll(/(?:^|[{},\s])\.key\s*\{([^}]*)\}/g)].map(m => m[1]);
   assert.equal(rules.length, 1); assert.match(rules[0], /height: 5\dpx/); assert.doesNotMatch(rules[0], /(^|\s)width:/);
 });
+
+// 닿는 순간 닫으면 손을 뗄 때의 click이 밑에 있던 아래 탭을 눌러 화면이 넘어간다.
+test('숫자판을 닫는 단추는 손을 뗀 뒤에 반응한다', () => {
+  const keys = readFileSync(new URL('../src/ui/pad.js', import.meta.url), 'utf8').split('<${Key} ').slice(1).map(k => k.split('<//>')[0]).filter(k => k.includes('close()'));
+  assert.equal(keys.length, 4); for (const k of keys) assert.match(k, /^ends /);
+});

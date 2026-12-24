@@ -7,9 +7,11 @@ import { Icon } from './icons.js';
 import { cx } from './bits.js';
 
 // 앱 안의 숫자판. 아이폰 키보드가 올라오고 내려가는 시간을 없애려고 직접 만들었다.
-// 손가락이 닿는 순간(pointerdown) 반응한다.
-function Key({ onTap, children, cls, label }) {
-  return html`<button type="button" class=${cx('key', cls)} aria-label=${label} onPointerDown=${e => { e.preventDefault(); buzz(6); onTap(); }} onClick=${e => { if (e.detail === 0) onTap(); }}>${children}</button>`;
+// 숫자는 손가락이 닿는 순간(pointerdown) 반응한다.
+// 숫자판을 닫는 단추(ends)는 손을 뗀 뒤(click)에 반응한다. 닿자마자 닫으면 뒤따라오는 click이 밑에 있던 탭을 누른다.
+function Key({ onTap, children, cls, label, ends }) {
+  const act = () => { buzz(6); onTap(); };
+  return html`<button type="button" class=${cx('key', cls)} aria-label=${label} onPointerDown=${ends ? undefined : e => { e.preventDefault(); act(); }} onClick=${e => { if (ends || e.detail === 0) act(); }}>${children}</button>`;
 }
 
 export function Pad() {
@@ -28,7 +30,7 @@ function RepsPad({ p, s }) {
   if (more) return html`<${NumberPad} p=${p} s=${s} />`;
   return html`<div class="pad" role="dialog" aria-label="횟수 고르기">
     <div class="pad-head"><b>${p.i + 1}세트, 몇 회 했어요?</b><button class="btn small" onClick=${() => setMore(true)}>직접 치기</button><button class="icon-btn" aria-label="숫자판 닫기" onClick=${close}><${Icon} name="down" /></button></div>
-    <div class="reps-grid">${Array.from({ length: 30 }, (_, n) => n + 1).map(n => html`<${Key} cls=${cx(s.r === n && 'on')} label=${`${n}회`} onTap=${() => { A.patchSet(p.k, p.i, { r: n }); close(); }}>${n}<//>`)}</div>
+    <div class="reps-grid">${Array.from({ length: 30 }, (_, n) => n + 1).map(n => html`<${Key} ends cls=${cx(s.r === n && 'on')} label=${`${n}회`} onTap=${() => { A.patchSet(p.k, p.i, { r: n }); close(); }}>${n}<//>`)}</div>
   </div>`;
 }
 
@@ -73,12 +75,12 @@ function NumberPad({ p, s, ex }) {
       ${p.kind === 'w' && html`<div class="unit" role="group" aria-label="단위">${['kg', 'lb'].map(u => html`<button class=${cx((s.u ?? 'kg') === u && 'on')} aria-pressed=${(s.u ?? 'kg') === u} onClick=${() => A.setUnit(p.k, p.i, u)}>${u}</button>`)}</div>`}
       <button class="icon-btn" aria-label="숫자판 닫기" onClick=${close}><${Icon} name="down" /></button>
     </div>
-    ${recent.length > 0 && html`<div class="recent">${recent.map(w => html`<${Key} cls=${cx('pill', s.w === w && 'on')} onTap=${() => { fresh.current = true; write(num(w)); close(); }}>${num(w)}<//>`)}</div>`}
+    ${recent.length > 0 && html`<div class="recent">${recent.map(w => html`<${Key} ends cls=${cx('pill', s.w === w && 'on')} onTap=${() => { fresh.current = true; write(num(w)); close(); }}>${num(w)}<//>`)}</div>`}
     <div class="num-grid">
       ${['1', '2', '3'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 늘리기`} onTap=${() => nudge(1)}>+${num(p.kind === 'w' ? step : 1)}<//>
       ${['4', '5', '6'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 줄이기`} onTap=${() => nudge(-1)}>-${num(p.kind === 'w' ? step : 1)}<//>
-      ${['7', '8', '9'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}${p.kind === 'w' ? html`<${Key} cls="side" onTap=${() => { A.setWeight(p.k, p.i, null); close(); }}>맨몸<//>` : html`<${Key} cls="side" onTap=${() => write('')}>지움<//>`}
-      <${Key} onTap=${() => type('.')} label="소수점">.<//><${Key} onTap=${() => type('0')}>0<//><${Key} onTap=${back} label="한 글자 지우기"><${Icon} name="back" /><//><${Key} cls="side ok" onTap=${() => { if (p.kind === 'w' && !s.r) pad.value = { ...p, kind: 'r' }; else close(); }}>확인<//>
+      ${['7', '8', '9'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}${p.kind === 'w' ? html`<${Key} ends cls="side" onTap=${() => { A.setWeight(p.k, p.i, null); close(); }}>맨몸<//>` : html`<${Key} cls="side" onTap=${() => write('')}>지움<//>`}
+      <${Key} onTap=${() => type('.')} label="소수점">.<//><${Key} onTap=${() => type('0')}>0<//><${Key} onTap=${back} label="한 글자 지우기"><${Icon} name="back" /><//><${Key} ends cls="side ok" onTap=${() => { if (p.kind === 'w' && !s.r) pad.value = { ...p, kind: 'r' }; else close(); }}>확인<//>
     </div>
   </div>`;
 }
