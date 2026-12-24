@@ -14,7 +14,7 @@ export const FOES = [
   { id: 'tomorrow', name: '내일부터', hp: 96, hit: 6, says: '오늘 말고 내일부터 하자.' },
   { id: 'alarm', name: '진짜 5분만', hp: 112, hit: 6, says: '이번엔 진짜 5분만.' },
 ];
-export const BOSS = { id: 'blanket', name: '이불 밖은 위험해', hp: 195, hit: 6, boss: true, says: '밖은 춥고 이불은 따뜻해.' };
+export const BOSS = { id: 'blanket', name: '이불밖은 위험혜', hp: 195, hit: 6, boss: true, says: '밖은 춥고 이불은 따뜻해.' };
 
 export const CARDS = [
   { id: 'paw', name: '앞발 단련', text: '고라니의 힘이 5 늘어요', kind: '힘' },
